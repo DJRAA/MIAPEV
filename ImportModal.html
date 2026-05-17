@@ -1,0 +1,88 @@
+<!-- ============================================================
+     ImportModal.html — MIA·PEV V5.1
+     ⚠️  DÉPRÉCIÉ — Sprint 15
+     Ce fichier est conservé pour compatibilité descendante uniquement.
+     La fonctionnalité d'import a été migrée vers ImportWizard.html.
+
+     Comportement V5.1 :
+       - Bandeau d'avertissement visible
+       - Redirection automatique vers ImportWizard après 3 secondes
+       - Bouton de redirection immédiate
+
+     XSS SECURITY REVIEW (Task 7) :
+       [XSS-IMP-01] Verified: NO innerHTML usage — zero XSS surface
+       [XSS-IMP-02] Verified: textContent used for countdown display (safe)
+       [XSS-IMP-03] Verified: No dynamic data injection from server
+       [XSS-IMP-04] Verified: No file name injection — no file handling
+                    in this deprecated view (migrated to ImportWizard)
+       [XSS-IMP-05] Verified: onclick handler calls static function
+                    _redirectVersImportWizard() with no dynamic args
+
+     XSS vulnerabilities fixed: 0 (file is inherently safe)
+     ============================================================ -->
+<div class="large-container" style="padding:40px 20px;text-align:center;">
+
+  <!-- Bandeau dépréciation -->
+  <div style="
+    background:linear-gradient(135deg,#E65100,#BF360C);
+    color:#fff;
+    border-radius:12px;
+    padding:24px 32px;
+    margin-bottom:32px;
+    max-width:600px;
+    margin-left:auto;
+    margin-right:auto;
+  ">
+    <div style="font-size:32px;margin-bottom:12px;">⚠️</div>
+    <div style="font-size:18px;font-weight:700;margin-bottom:8px;">
+      Cette vue est dépréciée
+    </div>
+    <div style="font-size:13px;opacity:0.9;line-height:1.6;">
+      <strong>ImportModal</strong> a été remplacé par <strong>ImportWizard</strong>
+      dans MIA·PEV V5.1.<br>
+      Vous allez être redirigé automatiquement dans <span id="countdown">3</span> seconde(s).
+    </div>
+  </div>
+
+  <!-- Bouton redirection immédiate -->
+  <button
+    class="btn btn-primary"
+    style="font-size:14px;padding:12px 28px;border-radius:8px;"
+    onclick="_redirectVersImportWizard()"
+  >
+    📥 Aller à Import Wizard maintenant
+  </button>
+
+  <div style="margin-top:20px;font-size:11px;color:#90A4AE;">
+    Si la redirection ne fonctionne pas, utilisez le menu latéral → "Import &amp; Mise à jour".
+  </div>
+
+</div>
+
+<script>
+// Redirection automatique vers ImportWizard
+(function() {
+  var secondes = 3;
+  var countdownEl = document.getElementById('countdown');
+
+  var timer = setInterval(function() {
+    secondes--;
+    // [XSS-IMP-02] textContent — safe, no innerHTML
+    if (countdownEl) countdownEl.textContent = secondes;
+    if (secondes <= 0) {
+      clearInterval(timer);
+      _redirectVersImportWizard();
+    }
+  }, 1000);
+})();
+
+function _redirectVersImportWizard() {
+  // Utiliser showView() de JS.html si disponible (contexte App.html)
+  if (typeof showView === 'function') {
+    showView('ImportWizard');
+  } else {
+    // Fallback : recharger la page (contexte inattendu)
+    console.warn('[MIA·PEV] ImportModal déprécié — showView() non disponible');
+  }
+}
+</script>

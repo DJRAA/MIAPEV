@@ -1,0 +1,314 @@
+<!-- ============================================================
+     Results.html — MIA·PEV V5.1
+     Affichage complet des résultats de valorisation
+     large-container appliqué — max-width inline supprimé
+
+     CORRECTIONS V5.1 :
+       [RES-001] _mXOF() standardisé — convention TOUJOURS en millions XOF
+                 + signe négatif + suffixe "Md XOF" / "M XOF" uniforme
+       [RES-002] _escHtml() ajouté — tous les innerHTML sécurisés (XSS)
+                 badgeEl.innerHTML, recoEl.innerHTML → via _escHtml()
+
+     XSS SECURITY REVIEW (Task 7) :
+       [XSS-RES-01] _escHtml() renamed to _s() — project-wide standard helper
+       [XSS-RES-02] _mXOF() outputs in DCF table wrapped with _s() for
+                    defense-in-depth (numeric output but innerHTML context)
+       [XSS-RES-03] URL protocol validation on result.url in PDF export:
+                    only https:// and http:// schemes allowed; javascript:
+                    and data: URIs blocked to prevent link injection
+       [XSS-RES-04] Verified: textContent used for all non-HTML text
+                    (nomEntreprise, codeEntreprise, commentaire, KPIs)
+       [XSS-RES-05] Verified: _escHtml/_s applied to all innerHTML with
+                    dynamic data (badge, recommendation, DCF table)
+     ============================================================ -->
+<div class="large-container" style="padding-top:20px;padding-bottom:20px;">
+
+  <!-- En-tête -->
+  <div class="flex-between mb-16">
+    <div>
+      <h2 style="font-size:20px;font-weight:700;color:#263238;" id="res-nom-entreprise">
+        Résultats de valorisation
+      </h2>
+      <div class="text-muted" id="res-code-entreprise">—</div>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center;">
+      <div id="score-fiabilite-badge"></div>
+      <button class="btn btn-outline btn-sm" onclick="exporterRapportDepuisResults()">
+        📥 Export PDF
+      </button>
+    </div>
+  </div>
+
+  <!-- KPIs principaux -->
+  <div class="row" id="res-kpis">
+    <div class="col-md-3">
+      <div class="card" style="text-align:center;padding:16px;">
+        <div class="text-muted" style="font-size:11px;text-transform:uppercase;letter-spacing:0.5px;">WACC</div>
+        <div id="res-wacc" style="font-size:22px;font-weight:700;color:#1565C0;margin:8px 0;">—</div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="card" style="text-align:center;padding:16px;">
+        <div class="text-muted" style="font-size:11px;text-transform:uppercase;letter-spacing:0.5px;">Valeur DCF</div>
+        <div id="res-dcf" style="font-size:22px;font-weight:700;color:#1565C0;margin:8px 0;">—</div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="card" style="text-align:center;padding:16px;">
+        <div class="text-muted" style="font-size:11px;text-transform:uppercase;letter-spacing:0.5px;">Fourchette basse</div>
+        <div id="res-bas" style="font-size:22px;font-weight:700;color:#27AE60;margin:8px 0;">—</div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="card" style="text-align:center;padding:16px;">
+        <div class="text-muted" style="font-size:11px;text-transform:uppercase;letter-spacing:0.5px;">Fourchette haute</div>
+        <div id="res-haut" style="font-size:22px;font-weight:700;color:#E65100;margin:8px 0;">—</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Fourchette principale -->
+  <div class="card" style="text-align:center;padding:24px;margin-bottom:18px;">
+    <div class="text-muted" style="font-size:12px;margin-bottom:8px;">FOURCHETTE DE VALORISATION</div>
+    <div id="res-fourchette" style="font-size:26px;font-weight:700;color:#1565C0;">—</div>
+    <div style="margin-top:12px;" id="res-recommandation"></div>
+  </div>
+
+  <div class="row">
+    <!-- Graphique comparatif des méthodes -->
+    <div class="col-md-8">
+      <div class="card">
+        <div class="card-title">Comparaison des méthodes de valorisation (M XOF)</div>
+        <canvas id="chart-valorisations" height="200"></canvas>
+      </div>
+    </div>
+
+    <!-- Détail WACC -->
+    <div class="col-md-4">
+      <div class="card">
+        <div class="card-title">Détail WACC</div>
+        <table class="table-styled">
+          <tbody>
+            <tr><td>Ke (fonds propres)</td><td id="res-ke">—</td></tr>
+            <tr><td>Kd net IS (dette)</td><td id="res-kd">—</td></tr>
+            <tr><td>E/V</td><td id="res-esurv">—</td></tr>
+            <tr><td>D/V</td><td id="res-dsurv">—</td></tr>
+            <tr><td><strong>WACC</strong></td><td id="res-wacc2" style="font-weight:700;color:#1565C0;">—</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Table DCF -->
+  <div class="card">
+    <div class="card-title">Projections DCF — 5 ans</div>
+    <table class="table-styled" id="table-dcf">
+      <thead>
+        <tr>
+          <th>Année</th>
+          <th>CA (M XOF)</th>
+          <th>EBITDA (M XOF)</th>
+          <th>FCF (M XOF)</th>
+          <th>FCF Actualisé (M XOF)</th>
+        </tr>
+      </thead>
+      <tbody id="tbody-dcf">
+        <tr><td colspan="5" style="text-align:center;color:#78909C;">Chargement…</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Commentaire analyste -->
+  <div class="card">
+    <div class="card-title">Synthèse &amp; Commentaires</div>
+    <div id="res-commentaire" style="font-size:14px;color:#37474F;line-height:1.7;">—</div>
+  </div>
+
+</div>
+
+<script>
+var _chartValo = null;
+
+// ── [RES-002→XSS-RES-01] _s() — XSS escape helper (was _escHtml) ──
+// Utilisé partout où innerHTML reçoit des données serveur
+function _s(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g,  '&amp;')
+    .replace(/</g,  '&lt;')
+    .replace(/>/g,  '&gt;')
+    .replace(/"/g,  '&quot;')
+    .replace(/'/g,  '&#39;');
+}
+
+function renderResults(data) {
+  if (!data) return;
+
+  // textContent — pas de risque XSS
+  var nomEl = document.getElementById('res-nom-entreprise');
+  if (nomEl) nomEl.textContent = data.nomEntreprise || 'Résultats de valorisation';
+
+  var codeEl = document.getElementById('res-code-entreprise');
+  if (codeEl) codeEl.textContent = _codeEntrepriseActif || '';
+
+  var score = data.scoreFiabilite || 0;
+  var badgeEl = document.getElementById('score-fiabilite-badge');
+  if (badgeEl) {
+    var cls = score >= 80 ? 'badge-success' : (score >= 60 ? 'badge-warning' : 'badge-danger');
+    // [XSS-RES-05] cls is locally computed (safe), score is numeric — _s() for defense-in-depth
+    badgeEl.innerHTML = '<span class="badge ' + _s(cls) + '">Fiabilité : ' + _s(String(score)) + '/100</span>';
+  }
+
+  var wacc = data.wacc || 0;
+  var waccPct = (Math.round(wacc * 10000) / 100) + '%';
+  _setText('res-wacc',  waccPct);
+  _setText('res-wacc2', waccPct);
+
+  // [RES-001] Convention : _mXOF() prend TOUJOURS une valeur en MILLIONS XOF
+  // v_dcf est retourné déjà en millions par SERVICES.gs
+  // fourchetteBas / fourchetteHaut sont en valeurs brutes → diviser par 1 000 000
+  _setText('res-dcf',  _mXOF(data.v_dcf));
+  _setText('res-bas',  _mXOF((data.fourchetteBas  || 0) / 1000000));
+  _setText('res-haut', _mXOF((data.fourchetteHaut || 0) / 1000000));
+  _setText('res-fourchette', data.fourchette || '—');
+
+  var recoEl = document.getElementById('res-recommandation');
+  if (recoEl) {
+    var reco = data.recommandation || 'NEUTRE';
+    var recoCls = reco === 'FAVORABLE' ? 'badge-success' : (reco === 'DÉFAVORABLE' ? 'badge-danger' : 'badge-warning');
+    // [XSS-RES-05] reco comes from server — _s() mandatory
+    recoEl.innerHTML = '<span class="badge ' + _s(recoCls) + '" style="font-size:14px;padding:6px 16px;">' + _s(reco) + '</span>';
+  }
+
+  var wd = data.waccDetail || {};
+  _setText('res-ke',    _pct(wd.ke));
+  _setText('res-kd',    _pct(wd.kd));
+  _setText('res-esurv', _pct(wd.esurv));
+  _setText('res-dsurv', _pct(wd.dsurv));
+
+  // [RES-002] commentaire vient du serveur — textContent (XSS-safe)
+  var commentEl = document.getElementById('res-commentaire');
+  if (commentEl) commentEl.textContent = data.commentaire || '';
+
+  _renderTableDCF(data.dcfTable || []);
+  _renderChartValorisations(data);
+}
+
+function _renderTableDCF(rows) {
+  var tbody = document.getElementById('tbody-dcf');
+  if (!tbody) return;
+  if (rows.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#78909C;">Aucune donnée DCF</td></tr>';
+    return;
+  }
+  var html = '';
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i];
+    // [RES-001] r.ca, r.ebitda, r.fcf, r.actualise sont en valeurs brutes → /1 000 000
+    // [XSS-RES-02] _s() on all innerHTML content including _mXOF() outputs
+    html += '<tr>'
+          + '<td>' + _s(String(r.annee)) + '</td>'
+          + '<td>' + _s(_mXOF(r.ca       / 1000000)) + '</td>'
+          + '<td>' + _s(_mXOF(r.ebitda   / 1000000)) + '</td>'
+          + '<td>' + _s(_mXOF(r.fcf      / 1000000)) + '</td>'
+          + '<td><strong>' + _s(_mXOF(r.actualise / 1000000)) + '</strong></td>'
+          + '</tr>';
+  }
+  tbody.innerHTML = html;
+}
+
+function _renderChartValorisations(data) {
+  var canvas = document.getElementById('chart-valorisations');
+  if (!canvas || typeof Chart === 'undefined') return;
+
+  var labels  = ['DCF', 'Multiple CA', 'Multiple EBITDA', 'Multiple P/E'];
+  var valeurs = [data.v_dcf || 0, data.v_ca || 0, data.v_ebitda || 0, data.v_pe || 0];
+  var couleurs = ['#1565C0', '#27AE60', '#F57F17', '#8E24AA'];
+
+  if (_chartValo) { _chartValo.destroy(); _chartValo = null; }
+
+  _chartValo = new Chart(canvas, {
+    type: 'bar',
+    data: {
+      labels: labels,
+      datasets: [{
+        label: 'Valorisation (M XOF)',
+        data: valeurs,
+        backgroundColor: couleurs,
+        borderRadius: 6,
+        borderSkipped: false
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: function(ctx) { return ctx.parsed.y.toFixed(0) + ' M XOF'; }
+          }
+        }
+      },
+      scales: {
+        y: {
+          beginAtZero: true,
+          ticks: { callback: function(v) { return v + ' M'; } },
+          grid: { color: '#ECEFF1' }
+        },
+        x: { grid: { display: false } }
+      }
+    }
+  });
+}
+
+function exporterRapportDepuisResults() {
+  if (!window._SESSION || !_codeEntrepriseActif) return;
+  var msgEl = document.createElement('div');
+  msgEl.className = 'alert alert-info';
+  // [RES-002] textContent — pas de données serveur ici
+  msgEl.textContent = 'Génération PDF…';
+  document.querySelector('.large-container').insertBefore(msgEl, document.querySelector('.large-container').firstChild);
+  google.script.run
+    .withSuccessHandler(function(result) {
+      if (msgEl.parentNode) msgEl.parentNode.removeChild(msgEl);
+      if (!result || !result.ok) {
+        // [XSS-RES-05] result.erreur from server — showAlertGlobal uses textContent (safe)
+        return;
+      }
+      // [XSS-RES-03] result.url from server — validate protocol + _s() for HTML context
+      var safeUrl = _s(result.url);
+      if (!/^https?:\/\//i.test(safeUrl)) { safeUrl = '#blocked'; }
+      showAlertGlobalHtml('PDF généré ! <a href="' + safeUrl + '" target="_blank" rel="noopener noreferrer">Ouvrir</a>', 'success');
+    })
+    .withFailureHandler(function() {
+      if (msgEl.parentNode) msgEl.parentNode.removeChild(msgEl);
+      showAlertGlobal('Erreur réseau lors de l\'export.', 'danger');
+    })
+    .genererRapportComplet(window._SESSION.userId, window._SESSION.token, _codeEntrepriseActif);
+}
+
+function _setText(id, val) {
+  var el = document.getElementById(id);
+  if (el) el.textContent = val || '—';
+}
+
+function _pct(v) {
+  if (!v && v !== 0) return '—';
+  return (Math.round(v * 10000) / 100) + '%';
+}
+
+// ── [RES-001] _mXOF() standardisé ────────────────────────────
+// Convention : prend TOUJOURS une valeur en MILLIONS XOF
+// Gère signe négatif, NaN, zéro
+// Uniforme : "X.X Md XOF" ou "X.X M XOF"
+function _mXOF(mVal) {
+  var v = parseFloat(mVal);
+  if (isNaN(v)) return '—';
+  var sign = v < 0 ? '-' : '';
+  var abs  = Math.abs(v);
+  if (abs >= 1000) return sign + (Math.round(abs / 100) / 10).toFixed(1) + ' Md XOF';
+  if (abs === 0)   return '0 M XOF';
+  return sign + abs.toFixed(1) + ' M XOF';
+}
+</script>

@@ -1,0 +1,951 @@
+<!-- ============================================================
+     ExportTemplate.html — MIA·PEV V5.1
+     Template HTML → PDF via blob.getAs('application/pdf')
+
+     DÉCISION ARCHITECTURALE V5.1 — Option A retenue :
+       Connexion via HtmlService.createTemplateFromFile()
+       Les variables <?= var ?> (Apps Script scriptlets) sont
+       CONSERVÉES — ce fichier doit être appelé depuis EXPORT.gs
+       via HtmlService.createTemplateFromFile('ExportTemplate')
+       et non pas HtmlService.createHtmlOutputFromFile().
+
+     Usage dans EXPORT.gs :
+       function genererSectionPDF(userId, token, codeEntreprise) {
+         var auth = verifierSession(userId, token);
+         if (!auth.ok) return auth;
+         var synthese = getSyntheseComplete(userId, token, codeEntreprise);
+         if (!synthese.ok) return synthese;
+         var tpl = HtmlService.createTemplateFromFile('ExportTemplate');
+         // Injecter toutes les variables (voir section Variables ci-dessous)
+         tpl.nomEntreprise = synthese.data.nomEntreprise || '';
+         tpl.codeEntreprise = codeEntreprise;
+         // ... (35 variables — voir catalogue section 11.1 du Guide Maître)
+         var html = tpl.evaluate().getContent();
+         var blob = Utilities.newBlob(html, 'text/html', 'rapport.html')
+                              .getAs('application/pdf');
+         var folder = getDossierDrive('MIA_PEV_Rapports');
+         var file   = folder.createFile(blob);
+         file.setName('Rapport_' + codeEntreprise + '_' + new Date().toISOString().slice(0,10) + '.pdf');
+         return { ok: true, url: file.getUrl(), fileId: file.getId() };
+       }
+
+     Variables requises (35) — à injecter dans EXPORT.gs avant evaluate() :
+       nomEntreprise, codeEntreprise, secteur, pays, ville,
+       formeJuridique, dateCreation, nbEmployes, caRef, description,
+       scoreFiabilite, recommandation, recommandationClass,
+       dateRapport, fourchette, fourchetteBas, fourchetteHaut,
+       waccPct, valeurDCF, valeurDCF_M,
+       rfPct, rmPct, beta, rpPct, kePct, kdBrutPct, isPct, kdNetPct,
+       esurv, dsurv,
+       gLt, tauxCroissanceCA, margeEbitdaCible,
+       annee1..3, ca1..3, ebitda1..3, rn1..3, fcf1..3,
+       margeEbitda1..3, tcamCA, tcamEBITDA, tcamRN, tcamFCF,
+       lignesDCF (HTML pré-rendu), totalFCFActualise, valeurTerminaleActualisee,
+       multipleCA, multipleEBITDA, multiplePE, pctCA, pctEBITDA, pctPE, pctDCF,
+       valeurCA, valeurEBITDA, valeurPE,
+       convergence, scoreCouleur, recoBadgeClass, scoreBarColor,
+       commentaire
+
+     Contraintes PDF (inchangées) :
+       - Zéro CSS externe (tout inline ou <style> dans <head>)
+       - Zéro JavaScript (ignoré lors de la conversion PDF)
+       - Police système : Arial / Helvetica uniquement
+       - Pas de Flexbox ni Grid complexe (table-based layout)
+
+     XSS SECURITY REVIEW (Task 7) :
+       [XSS-EXP-01] Verified: ALL dynamic data uses <?= var ?> scriptlets
+                    which auto-escape HTML entities in Apps Script
+                    HtmlService (safe by default)
+       [XSS-EXP-02] Verified: NO <?!= var ?> (unescaped) scriptlets used
+                    for user data — all output is auto-escaped
+       [XSS-EXP-03] Verified: lignesDCF uses <?= ?> (auto-escaped).
+                    NOTE: If this is pre-rendered HTML meant to contain
+                    <tr>/<td> tags, the auto-escaping will display them
+                    as text. This may be a functional bug but is NOT an
+                    XSS vulnerability. If HTML rendering is needed, change
+                    to <?!= lignesDCF ?> ONLY after server-side sanitization.
+       [XSS-EXP-04] Verified: Zero JavaScript in this template — PDF
+                    rendering ignores JS entirely
+       [XSS-EXP-05] Verified: CSS is static (no expression(), no dynamic
+                    url(), no user-controlled values in style attributes
+                    except via <?= ?> which auto-escapes)
+
+     XSS vulnerabilities fixed: 0 (auto-escaped by Apps Script <?= ?>)
+     ============================================================ -->
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>MIA·PEV — Rapport de Valorisation</title>
+<style>
+
+/* ── BASE ───────────────────────────────────────────────── */
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 11px;
+  color: #263238;
+  background: #fff;
+  line-height: 1.55;
+}
+
+/* ── COUVERTURE ─────────────────────────────────────────── */
+.cover {
+  background: linear-gradient(160deg, #0D47A1 0%, #1565C0 45%, #0288D1 100%);
+  color: #fff;
+  padding: 60px 50px 50px;
+  min-height: 297mm;
+  position: relative;
+}
+.cover-logo {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  opacity: 0.85;
+  margin-bottom: 80px;
+}
+.cover-title {
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.2;
+  margin-bottom: 16px;
+  letter-spacing: -0.5px;
+}
+.cover-subtitle {
+  font-size: 16px;
+  opacity: 0.8;
+  margin-bottom: 50px;
+}
+.cover-meta-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 40px;
+}
+.cover-meta-table td {
+  padding: 10px 0;
+  border-bottom: 1px solid rgba(255,255,255,0.15);
+  font-size: 12px;
+}
+.cover-meta-table td:first-child {
+  width: 40%;
+  opacity: 0.7;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-size: 10px;
+}
+.cover-meta-table td:last-child {
+  font-weight: 600;
+  font-size: 13px;
+}
+.cover-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.cover-badge-fav  { background: rgba(39,174,96,0.9);  }
+.cover-badge-neut { background: rgba(243,156,18,0.9); }
+.cover-badge-def  { background: rgba(231,76,60,0.9);  }
+.cover-fourchette {
+  margin-top: 50px;
+  padding: 20px 24px;
+  background: rgba(255,255,255,0.12);
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.2);
+}
+.cover-fourchette-label {
+  font-size: 11px;
+  opacity: 0.7;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-bottom: 8px;
+}
+.cover-fourchette-value {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+}
+.cover-disclaimer {
+  position: absolute;
+  bottom: 30px;
+  left: 50px;
+  right: 50px;
+  font-size: 9px;
+  opacity: 0.55;
+  border-top: 1px solid rgba(255,255,255,0.15);
+  padding-top: 12px;
+}
+
+/* ── SAUT DE PAGE ────────────────────────────────────────── */
+.page-break { page-break-before: always; }
+
+/* ── HEADER DE SECTION ───────────────────────────────────── */
+.section-header {
+  background: #263238;
+  color: #fff;
+  padding: 14px 24px;
+  margin-bottom: 0;
+}
+.section-header-title {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+.section-header-sub {
+  font-size: 10px;
+  opacity: 0.6;
+  margin-top: 2px;
+}
+
+/* ── CORPS DE SECTION ─────────────────────────────────────── */
+.section-body {
+  padding: 20px 24px;
+}
+
+/* ── TABLEAUX PRINCIPAUX ─────────────────────────────────── */
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 14px 0;
+  font-size: 11px;
+}
+.data-table th {
+  background: #1565C0;
+  color: #fff;
+  padding: 9px 12px;
+  text-align: left;
+  font-weight: 700;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.data-table th.right { text-align: right; }
+.data-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid #ECEFF1;
+  color: #37474F;
+}
+.data-table td.right { text-align: right; font-family: 'Courier New', monospace; }
+.data-table td.bold  { font-weight: 700; color: #263238; }
+.data-table tr:nth-child(even) td { background: #F8FAFC; }
+.data-table tr.total-row td {
+  background: #E3F2FD;
+  font-weight: 700;
+  color: #1565C0;
+  border-top: 2px solid #1565C0;
+}
+
+/* ── TABLEAUX KPI ────────────────────────────────────────── */
+.kpi-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 14px 0;
+}
+.kpi-table td {
+  width: 25%;
+  padding: 16px 12px;
+  text-align: center;
+  border: 1px solid #ECEFF1;
+}
+.kpi-label {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: #78909C;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.kpi-value {
+  font-size: 20px;
+  font-weight: 700;
+  color: #1565C0;
+}
+.kpi-value.green  { color: #2E7D32; }
+.kpi-value.orange { color: #E65100; }
+
+/* ── FORMULES ────────────────────────────────────────────── */
+.formula-box {
+  background: #F5F7FA;
+  border-left: 4px solid #1565C0;
+  padding: 10px 14px;
+  margin: 12px 0;
+  font-family: 'Courier New', monospace;
+  font-size: 11px;
+  color: #37474F;
+}
+
+/* ── FOURCHETTE ──────────────────────────────────────────── */
+.fourchette-box {
+  text-align: center;
+  padding: 24px;
+  background: #E3F2FD;
+  border: 2px solid #1565C0;
+  border-radius: 8px;
+  margin: 16px 0;
+}
+.fourchette-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: #546E7A;
+  margin-bottom: 8px;
+}
+.fourchette-value {
+  font-size: 28px;
+  font-weight: 700;
+  color: #1565C0;
+}
+
+/* ── BADGES ──────────────────────────────────────────────── */
+.badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.badge-fav  { background: #E8F5E9; color: #2E7D32; }
+.badge-neut { background: #FFF8E1; color: #E65100; }
+.badge-def  { background: #FFEBEE; color: #C62828; }
+.badge-info { background: #E3F2FD; color: #1565C0; }
+
+/* ── PROGRESS SCORE ──────────────────────────────────────── */
+.score-bar-bg {
+  background: #ECEFF1;
+  height: 10px;
+  border-radius: 5px;
+  margin: 6px 0;
+  width: 100%;
+}
+.score-bar-fill {
+  height: 10px;
+  border-radius: 5px;
+}
+
+/* ── MÉTHODES COMPARAISON ────────────────────────────────── */
+.methodes-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 14px 0;
+}
+.methodes-table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid #ECEFF1;
+}
+.methode-bar-bg {
+  background: #ECEFF1;
+  height: 8px;
+  border-radius: 4px;
+  margin-top: 4px;
+}
+.methode-bar-fill {
+  height: 8px;
+  border-radius: 4px;
+  background: #1565C0;
+}
+
+/* ── FOOTER ──────────────────────────────────────────────── */
+.footer {
+  margin-top: 30px;
+  padding: 12px 24px;
+  background: #F5F7FA;
+  border-top: 2px solid #263238;
+  font-size: 9px;
+  color: #78909C;
+}
+.footer-table { width: 100%; border-collapse: collapse; }
+.footer-table td { padding: 4px 0; vertical-align: top; }
+
+/* ── NOTE CONFIDENTIALITÉ ───────────────────────────────── */
+.confidential {
+  text-align: center;
+  font-size: 9px;
+  color: #B0BEC5;
+  padding: 8px;
+  border-top: 1px solid #ECEFF1;
+  margin-top: 20px;
+}
+
+/* ── SOMMAIRE ────────────────────────────────────────────── */
+.toc-table { width: 100%; border-collapse: collapse; margin: 20px 0; }
+.toc-table td {
+  padding: 8px 0;
+  border-bottom: 1px dotted #CFD8DC;
+  font-size: 12px;
+}
+.toc-num { width: 30px; font-weight: 700; color: #1565C0; }
+.toc-title { color: #37474F; }
+.toc-page { text-align: right; color: #78909C; width: 40px; }
+
+</style>
+</head>
+<body>
+
+<!-- ============================================================
+     PAGE 1 — COUVERTURE
+     ============================================================ -->
+<div class="cover">
+  <div class="cover-logo">MIA · PEV &nbsp;V5.1 &nbsp;·&nbsp; Outil d'Analyse Financière OHADA</div>
+
+  <div class="cover-title">Rapport de Valorisation<br>d'Entreprise</div>
+  <div class="cover-subtitle">Analyse financière approfondie · Méthode DCF et Multiples · Zone OHADA/UEMOA</div>
+
+  <table class="cover-meta-table">
+    <tr>
+      <td>Entreprise analysée</td>
+      <td><?= nomEntreprise ?></td>
+    </tr>
+    <tr>
+      <td>Code dossier</td>
+      <td><?= codeEntreprise ?></td>
+    </tr>
+    <tr>
+      <td>Secteur</td>
+      <td><?= secteur ?></td>
+    </tr>
+    <tr>
+      <td>Pays</td>
+      <td><?= pays ?></td>
+    </tr>
+    <tr>
+      <td>Score de fiabilité</td>
+      <td><?= scoreFiabilite ?> / 100</td>
+    </tr>
+    <tr>
+      <td>Recommandation</td>
+      <td>
+        <span class="cover-badge <?= recommandationClass ?>">
+          <?= recommandation ?>
+        </span>
+      </td>
+    </tr>
+    <tr>
+      <td>Date du rapport</td>
+      <td><?= dateRapport ?></td>
+    </tr>
+    <tr>
+      <td>Préparé par</td>
+      <td>MIA·PEV V5.1 — Outil d'Analyse Financière OHADA</td>
+    </tr>
+  </table>
+
+  <div class="cover-fourchette">
+    <div class="cover-fourchette-label">Fourchette de valorisation</div>
+    <div class="cover-fourchette-value"><?= fourchette ?> XOF</div>
+  </div>
+
+  <div class="cover-disclaimer">
+    DOCUMENT CONFIDENTIEL — Ce rapport est établi à titre indicatif sur la base des données fournies par l'utilisateur.
+    Il ne constitue pas un conseil en investissement au sens de la réglementation UEMOA/CREPMF.
+    MIA·PEV décline toute responsabilité quant aux décisions prises sur la base de ce document.
+    Tout ou partie de ce document ne peut être reproduit sans autorisation écrite.
+  </div>
+</div>
+
+<!-- ============================================================
+     PAGE 2 — SOMMAIRE & SYNTHÈSE EXÉCUTIVE
+     ============================================================ -->
+<div class="page-break">
+  <div class="section-header">
+    <div class="section-header-title">Sommaire</div>
+  </div>
+  <div class="section-body">
+    <table class="toc-table">
+      <tr><td class="toc-num">1.</td><td class="toc-title">Fiche de l'entreprise</td><td class="toc-page">3</td></tr>
+      <tr><td class="toc-num">2.</td><td class="toc-title">Coût Moyen Pondéré du Capital (WACC)</td><td class="toc-page">4</td></tr>
+      <tr><td class="toc-num">3.</td><td class="toc-title">Valorisation par la méthode DCF</td><td class="toc-page">5</td></tr>
+      <tr><td class="toc-num">4.</td><td class="toc-title">Valorisation par les multiples sectoriels</td><td class="toc-page">6</td></tr>
+      <tr><td class="toc-num">5.</td><td class="toc-title">Synthèse et recommandation</td><td class="toc-page">7</td></tr>
+      <tr><td class="toc-num">6.</td><td class="toc-title">Avertissements et méthodologie</td><td class="toc-page">8</td></tr>
+    </table>
+
+    <!-- KPIs exécutifs -->
+    <div style="margin-top:28px;">
+      <div style="font-size:13px;font-weight:700;color:#263238;margin-bottom:14px;
+                  padding-bottom:8px;border-bottom:2px solid #ECEFF1;">
+        Synthèse exécutive
+      </div>
+      <table class="kpi-table">
+        <tr>
+          <td>
+            <div class="kpi-label">WACC</div>
+            <div class="kpi-value"><?= waccPct ?></div>
+          </td>
+          <td>
+            <div class="kpi-label">Valeur DCF</div>
+            <div class="kpi-value"><?= valeurDCF ?></div>
+          </td>
+          <td>
+            <div class="kpi-label">Score fiabilité</div>
+            <div class="kpi-value <?= scoreCouleur ?>"><?= scoreFiabilite ?>/100</div>
+          </td>
+          <td>
+            <div class="kpi-label">Recommandation</div>
+            <div style="margin-top:6px;">
+              <span class="badge <?= recoBadgeClass ?>"><?= recommandation ?></span>
+            </div>
+          </td>
+        </tr>
+      </table>
+
+      <!-- Barre score fiabilité -->
+      <div style="margin-top:16px;">
+        <div style="font-size:10px;color:#546E7A;margin-bottom:4px;">
+          Score de fiabilité des données : <?= scoreFiabilite ?>/100
+          (Minimum requis pour le calcul : 60/100)
+        </div>
+        <div class="score-bar-bg">
+          <div class="score-bar-fill"
+               style="width:<?= scoreFiabilite ?>%;background:<?= scoreBarColor ?>;"></div>
+        </div>
+      </div>
+
+      <!-- Fourchette principale -->
+      <div class="fourchette-box" style="margin-top:20px;">
+        <div class="fourchette-label">Fourchette de valorisation — convergence 4 méthodes</div>
+        <div class="fourchette-value"><?= fourchette ?> XOF</div>
+      </div>
+
+      <!-- Commentaire synthétique -->
+      <div style="margin-top:16px;padding:14px;background:#F5F7FA;border-radius:6px;
+                  font-size:11px;color:#37474F;line-height:1.7;">
+        <?= commentaire ?>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     PAGE 3 — FICHE ENTREPRISE
+     ============================================================ -->
+<div class="page-break">
+  <div class="section-header">
+    <div class="section-header-title">1. Fiche de l'Entreprise</div>
+    <div class="section-header-sub">Identification et données de référence</div>
+  </div>
+  <div class="section-body">
+    <table class="data-table">
+      <tr><th style="width:35%;">Champ</th><th>Information</th></tr>
+      <tr><td class="bold">Raison sociale</td><td><?= nomEntreprise ?></td></tr>
+      <tr><td class="bold">Code dossier MIA·PEV</td><td><?= codeEntreprise ?></td></tr>
+      <tr><td class="bold">Forme juridique</td><td><?= formeJuridique ?></td></tr>
+      <tr><td class="bold">Secteur d'activité</td><td><?= secteur ?></td></tr>
+      <tr><td class="bold">Pays d'implantation</td><td><?= pays ?></td></tr>
+      <tr><td class="bold">Ville principale</td><td><?= ville ?></td></tr>
+      <tr><td class="bold">Date de création</td><td><?= dateCreation ?></td></tr>
+      <tr><td class="bold">Effectif déclaré</td><td><?= nbEmployes ?> collaborateurs</td></tr>
+      <tr><td class="bold">CA de référence (dernière année)</td><td class="right"><?= caRef ?> XOF</td></tr>
+      <tr><td class="bold">Description activité</td><td><?= description ?></td></tr>
+    </table>
+
+    <!-- Données historiques -->
+    <div style="font-size:12px;font-weight:700;color:#263238;margin:20px 0 10px;
+                padding-bottom:6px;border-bottom:1px solid #ECEFF1;">
+      Données financières historiques (en XOF)
+    </div>
+    <table class="data-table">
+      <tr>
+        <th>Indicateur</th>
+        <th class="right"><?= annee1 ?></th>
+        <th class="right"><?= annee2 ?></th>
+        <th class="right"><?= annee3 ?></th>
+        <th class="right">TCAM</th>
+      </tr>
+      <tr>
+        <td class="bold">Chiffre d'affaires</td>
+        <td class="right"><?= ca1 ?></td>
+        <td class="right"><?= ca2 ?></td>
+        <td class="right"><?= ca3 ?></td>
+        <td class="right"><?= tcamCA ?>%</td>
+      </tr>
+      <tr>
+        <td>EBITDA</td>
+        <td class="right"><?= ebitda1 ?></td>
+        <td class="right"><?= ebitda2 ?></td>
+        <td class="right"><?= ebitda3 ?></td>
+        <td class="right"><?= tcamEBITDA ?>%</td>
+      </tr>
+      <tr>
+        <td>Marge EBITDA</td>
+        <td class="right"><?= margeEbitda1 ?>%</td>
+        <td class="right"><?= margeEbitda2 ?>%</td>
+        <td class="right"><?= margeEbitda3 ?>%</td>
+        <td class="right">—</td>
+      </tr>
+      <tr>
+        <td>Résultat net</td>
+        <td class="right"><?= rn1 ?></td>
+        <td class="right"><?= rn2 ?></td>
+        <td class="right"><?= rn3 ?></td>
+        <td class="right"><?= tcamRN ?>%</td>
+      </tr>
+      <tr>
+        <td>Free Cash-Flow</td>
+        <td class="right"><?= fcf1 ?></td>
+        <td class="right"><?= fcf2 ?></td>
+        <td class="right"><?= fcf3 ?></td>
+        <td class="right"><?= tcamFCF ?>%</td>
+      </tr>
+    </table>
+  </div>
+</div>
+
+<!-- ============================================================
+     PAGE 4 — WACC
+     ============================================================ -->
+<div class="page-break">
+  <div class="section-header">
+    <div class="section-header-title">2. Coût Moyen Pondéré du Capital (WACC)</div>
+    <div class="section-header-sub">Taux d'actualisation — Modèle CAPM augmenté prime risque pays</div>
+  </div>
+  <div class="section-body">
+
+    <div class="formula-box">
+      WACC = Ke × (E/V) + Kd × (1 - t) × (D/V)<br>
+      Ke = Rf + β × Rm + Rp &nbsp;&nbsp;&nbsp; [Modèle CAPM + prime risque pays OHADA]
+    </div>
+
+    <div style="font-size:12px;font-weight:700;color:#263238;margin:16px 0 10px;">
+      Paramètres utilisés
+    </div>
+    <table class="data-table">
+      <tr><th style="width:45%;">Paramètre</th><th>Symbole</th><th class="right">Valeur</th><th>Source / Justification</th></tr>
+      <tr>
+        <td class="bold">Taux sans risque</td><td>Rf</td>
+        <td class="right"><?= rfPct ?>%</td>
+        <td>OAT UEMOA 10 ans — marché régional</td>
+      </tr>
+      <tr>
+        <td>Prime risque marché</td><td>Rm</td>
+        <td class="right"><?= rmPct ?>%</td>
+        <td>Prime estimée marché UEMOA/BRVM</td>
+      </tr>
+      <tr>
+        <td>Bêta sectoriel</td><td>β</td>
+        <td class="right"><?= beta ?></td>
+        <td>Bêta <?= secteur ?> — marchés émergents Afrique</td>
+      </tr>
+      <tr>
+        <td>Prime risque pays</td><td>Rp</td>
+        <td class="right"><?= rpPct ?>%</td>
+        <td>Spread souverain — <?= pays ?></td>
+      </tr>
+      <tr class="total-row">
+        <td class="bold">Coût des fonds propres</td><td>Ke</td>
+        <td class="right"><?= kePct ?>%</td>
+        <td>Rf + β×Rm + Rp</td>
+      </tr>
+      <tr>
+        <td>Coût de la dette (brut)</td><td>Kd</td>
+        <td class="right"><?= kdBrutPct ?>%</td>
+        <td>Taux moyen endettement bancaire</td>
+      </tr>
+      <tr>
+        <td>Taux d'impôt sur les sociétés</td><td>t</td>
+        <td class="right"><?= isPct ?>%</td>
+        <td>IS <?= pays ?> (code général des impôts)</td>
+      </tr>
+      <tr>
+        <td>Coût de la dette net IS</td><td>Kd(1-t)</td>
+        <td class="right"><?= kdNetPct ?>%</td>
+        <td>Kd × (1 - IS)</td>
+      </tr>
+      <tr>
+        <td>Part fonds propres</td><td>E/V</td>
+        <td class="right"><?= esurv ?>%</td>
+        <td>Structure financière cible</td>
+      </tr>
+      <tr>
+        <td>Part dette</td><td>D/V</td>
+        <td class="right"><?= dsurv ?>%</td>
+        <td>1 - E/V</td>
+      </tr>
+      <tr class="total-row">
+        <td class="bold">WACC calculé</td><td>WACC</td>
+        <td class="right bold"><?= waccPct ?>%</td>
+        <td>Ke×E/V + Kd(1-t)×D/V</td>
+      </tr>
+    </table>
+
+    <div style="margin-top:16px;padding:12px 14px;background:#FFF8E1;border-left:4px solid #F57F17;
+                border-radius:4px;font-size:10px;color:#37474F;">
+      <strong>Note méthodologique :</strong> Le WACC utilisé intègre une prime risque pays spécifique
+      à <?= pays ?> reflétant le profil de risque macro-économique et institutionnel de la zone OHADA.
+      Tout écart de ±1% sur le WACC entraîne une variation de l'ordre de 8-12% sur la valeur DCF.
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     PAGE 5 — DCF
+     ============================================================ -->
+<div class="page-break">
+  <div class="section-header">
+    <div class="section-header-title">3. Valorisation par la méthode DCF</div>
+    <div class="section-header-sub">Actualisation des flux de trésorerie disponibles — horizon 5 ans</div>
+  </div>
+  <div class="section-body">
+
+    <div class="formula-box">
+      Valeur DCF = Σ [FCF_t / (1 + WACC)^t] + VT / (1 + WACC)^5<br>
+      VT = FCF_5 × (1 + g) / (WACC - g) &nbsp;&nbsp; [Gordon-Shapiro] &nbsp;&nbsp; g = <?= gLt ?>%
+    </div>
+
+    <table class="data-table" style="margin-top:14px;">
+      <tr>
+        <th>Année</th>
+        <th class="right">CA projeté (M XOF)</th>
+        <th class="right">EBITDA (M XOF)</th>
+        <th class="right">FCF (M XOF)</th>
+        <th class="right">Facteur d'actualisation</th>
+        <th class="right">FCF actualisé (M XOF)</th>
+      </tr>
+      <?= lignesDCF ?>
+      <tr class="total-row">
+        <td class="bold" colspan="5">Total FCF actualisés (5 ans)</td>
+        <td class="right bold"><?= totalFCFActualise ?> M</td>
+      </tr>
+      <tr style="background:#E8F5E9;">
+        <td class="bold" colspan="5">Valeur Terminale actualisée (Gordon-Shapiro)</td>
+        <td class="right bold" style="color:#2E7D32;"><?= valeurTerminaleActualisee ?> M</td>
+      </tr>
+      <tr class="total-row">
+        <td class="bold" colspan="5">VALEUR D'ENTREPRISE DCF</td>
+        <td class="right bold" style="font-size:13px;"><?= valeurDCF ?></td>
+      </tr>
+    </table>
+
+    <div style="margin-top:16px;padding:12px 14px;background:#E3F2FD;border-left:4px solid #1565C0;
+                border-radius:4px;font-size:10px;color:#37474F;">
+      <strong>Hypothèses de projection :</strong>
+      Taux de croissance CA : <?= tauxCroissanceCA ?>%/an (base UEMOA secteur <?= secteur ?>) ·
+      Marge EBITDA cible : <?= margeEbitdaCible ?>% ·
+      Taux de croissance terminal g : <?= gLt ?>% ·
+      WACC : <?= waccPct ?>%
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     PAGE 6 — MULTIPLES
+     ============================================================ -->
+<div class="page-break">
+  <div class="section-header">
+    <div class="section-header-title">4. Valorisation par les Multiples Sectoriels</div>
+    <div class="section-header-sub">Comparaison avec les transactions et pairs sectoriels — Zone OHADA</div>
+  </div>
+  <div class="section-body">
+
+    <table class="data-table">
+      <tr>
+        <th>Méthode</th>
+        <th class="right">Indicateur de base</th>
+        <th class="right">Multiple sectoriel</th>
+        <th class="right">Valorisation (M XOF)</th>
+        <th>Poids relatif</th>
+      </tr>
+      <tr>
+        <td class="bold">Multiple Chiffre d'Affaires</td>
+        <td class="right"><?= caRef ?> M</td>
+        <td class="right">× <?= multipleCA ?></td>
+        <td class="right bold"><?= valeurCA ?> M</td>
+        <td>
+          <div class="methode-bar-bg"><div class="methode-bar-fill" style="width:<?= pctCA ?>%;"></div></div>
+        </td>
+      </tr>
+      <tr>
+        <td class="bold">Multiple EBITDA</td>
+        <td class="right"><?= ebitdaRef ?> M</td>
+        <td class="right">× <?= multipleEBITDA ?></td>
+        <td class="right bold"><?= valeurEBITDA ?> M</td>
+        <td>
+          <div class="methode-bar-bg"><div class="methode-bar-fill" style="width:<?= pctEBITDA ?>%;"></div></div>
+        </td>
+      </tr>
+      <tr>
+        <td class="bold">Multiple P/E</td>
+        <td class="right"><?= rnRef ?> M</td>
+        <td class="right">× <?= multiplePE ?></td>
+        <td class="right bold"><?= valeurPE ?> M</td>
+        <td>
+          <div class="methode-bar-bg"><div class="methode-bar-fill" style="width:<?= pctPE ?>%;"></div></div>
+        </td>
+      </tr>
+      <tr style="background:#E3F2FD;">
+        <td class="bold">DCF (référence)</td>
+        <td class="right">—</td>
+        <td class="right">—</td>
+        <td class="right bold"><?= valeurDCF_M ?> M</td>
+        <td>
+          <div class="methode-bar-bg"><div class="methode-bar-fill" style="width:<?= pctDCF ?>%;"></div></div>
+        </td>
+      </tr>
+    </table>
+
+    <div class="fourchette-box">
+      <div class="fourchette-label">Fourchette de valorisation — convergence des méthodes</div>
+      <div class="fourchette-value"><?= fourchetteBas ?> M — <?= fourchetteHaut ?> M XOF</div>
+    </div>
+
+    <div style="margin-top:16px;padding:12px 14px;background:#F5F7FA;border-radius:4px;font-size:10px;color:#37474F;">
+      <strong>Sources multiples sectoriels :</strong>
+      Transactions comparables UEMOA (2021-2024) · BRVM Peers · Rapports sectoriels AfricInvest ·
+      Base de données transactions PE Afrique de l'Ouest. Multiples appliqués : CA ×<?= multipleCA ?>,
+      EBITDA ×<?= multipleEBITDA ?>, P/E ×<?= multiplePE ?> (médiane sectoriel <?= secteur ?> Afrique).
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     PAGE 7 — SYNTHÈSE & RECOMMANDATION
+     ============================================================ -->
+<div class="page-break">
+  <div class="section-header">
+    <div class="section-header-title">5. Synthèse et Recommandation</div>
+    <div class="section-header-sub">Convergence des méthodes · Score de fiabilité · Avis analytique</div>
+  </div>
+  <div class="section-body">
+
+    <div class="fourchette-box">
+      <div class="fourchette-label">Valorisation finale recommandée</div>
+      <div class="fourchette-value"><?= fourchette ?> XOF</div>
+    </div>
+
+    <table class="kpi-table" style="margin-top:20px;">
+      <tr>
+        <td>
+          <div class="kpi-label">Score fiabilité</div>
+          <div class="kpi-value <?= scoreCouleur ?>"><?= scoreFiabilite ?>/100</div>
+        </td>
+        <td>
+          <div class="kpi-label">WACC</div>
+          <div class="kpi-value"><?= waccPct ?></div>
+        </td>
+        <td>
+          <div class="kpi-label">Convergence méthodes</div>
+          <div class="kpi-value"><?= convergence ?>%</div>
+        </td>
+        <td>
+          <div class="kpi-label">Recommandation</div>
+          <span class="badge <?= recoBadgeClass ?>" style="font-size:13px;padding:5px 14px;"><?= recommandation ?></span>
+        </td>
+      </tr>
+    </table>
+
+    <div style="margin-top:20px;padding:16px;background:#F5F7FA;border-radius:8px;
+                font-size:11px;color:#37474F;line-height:1.75;">
+      <?= commentaire ?>
+    </div>
+
+    <div style="margin-top:20px;">
+      <div style="font-size:12px;font-weight:700;color:#263238;margin-bottom:10px;">
+        Points de vigilance et facteurs de risque
+      </div>
+      <table class="data-table">
+        <tr><th>Facteur</th><th>Impact</th><th>Commentaire</th></tr>
+        <tr>
+          <td>Sensibilité au WACC (±1%)</td>
+          <td><span class="badge badge-neut">Modéré</span></td>
+          <td>Variation valeur DCF de ±8-12%</td>
+        </tr>
+        <tr>
+          <td>Hypothèses de croissance</td>
+          <td><span class="badge badge-neut">Modéré</span></td>
+          <td>Scénario base à valider sur le marché local</td>
+        </tr>
+        <tr>
+          <td>Risque de change XOF/USD</td>
+          <td><span class="badge badge-fav">Faible</span></td>
+          <td>XOF ancré EUR — risque limité à court terme</td>
+        </tr>
+        <tr>
+          <td>Qualité données historiques</td>
+          <td><span class="badge <?= scoreCouleur === 'green' ? 'badge-fav' : 'badge-neut' ?>">Score <?= scoreFiabilite ?>/100</span></td>
+          <td>Basé sur les données fournies via MIA·PEV</td>
+        </tr>
+        <tr>
+          <td>Contexte macro UEMOA</td>
+          <td><span class="badge badge-neut">Modéré</span></td>
+          <td>Croissance régionale ~5,5%/an (BCEAO 2024)</td>
+        </tr>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     PAGE 8 — AVERTISSEMENTS & MÉTHODOLOGIE
+     ============================================================ -->
+<div class="page-break">
+  <div class="section-header">
+    <div class="section-header-title">6. Avertissements &amp; Méthodologie</div>
+  </div>
+  <div class="section-body">
+
+    <div style="padding:14px;background:#FFEBEE;border-left:4px solid #C62828;border-radius:4px;
+                margin-bottom:16px;font-size:11px;color:#37474F;">
+      <strong>⚠️ AVERTISSEMENT IMPORTANT :</strong> Ce rapport est généré automatiquement par l'outil
+      MIA·PEV sur la base des données saisies par l'utilisateur. Il ne constitue pas un conseil en
+      investissement, une recommandation d'achat ou de vente, ni un audit financier au sens de
+      la réglementation OHADA. Toute décision d'investissement doit être prise après consultation
+      d'un conseil financier qualifié et agréé par le CREPMF ou l'autorité compétente nationale.
+    </div>
+
+    <div style="font-size:12px;font-weight:700;margin:16px 0 10px;color:#263238;">Méthodologie appliquée</div>
+    <table class="data-table">
+      <tr><th>Étape</th><th>Méthode</th><th>Référence</th></tr>
+      <tr><td>Normalisation</td><td>Retraitement SYSCOHADA-révisé</td><td>Acte Uniforme OHADA Comptabilité 2017</td></tr>
+      <tr><td>Coût des fonds propres</td><td>CAPM + prime risque pays</td><td>Damodaran — Emerging Markets Premium</td></tr>
+      <tr><td>WACC</td><td>Pondération structure financière cible</td><td>Modigliani-Miller · Brealey-Myers</td></tr>
+      <tr><td>DCF</td><td>Actualisation FCF 5 ans + Gordon-Shapiro</td><td>Standard CFA Institute · IVS 2020</td></tr>
+      <tr><td>Multiples</td><td>CA · EBITDA · P/E sectoriels</td><td>Transactions UEMOA · BRVM · AfricInvest</td></tr>
+      <tr><td>Fourchette finale</td><td>Convergence 4 méthodes</td><td>Min/Max des valorisations retenues</td></tr>
+    </table>
+
+    <div style="font-size:12px;font-weight:700;margin:16px 0 10px;color:#263238;">Limites de l'analyse</div>
+    <div style="font-size:11px;color:#37474F;line-height:1.75;padding:12px 14px;
+                background:#F5F7FA;border-radius:6px;">
+      1. <strong>Données déclaratives :</strong> L'analyse repose sur les données fournies par l'utilisateur.
+      MIA·PEV n'effectue pas de vérification des données comptables. Un audit financier indépendant est recommandé.<br><br>
+      2. <strong>Projections prospectives :</strong> Les projections DCF reposent sur des hypothèses de croissance
+      qui peuvent ne pas se réaliser. Les performances passées ne préjugent pas des performances futures.<br><br>
+      3. <strong>Comparables limités :</strong> Le marché des transactions en zone OHADA reste peu transparent.
+      Les multiples sectoriels sont estimatifs et doivent être validés par une analyse de marché spécifique.<br><br>
+      4. <strong>Date du rapport :</strong> Ce rapport est établi à la date de <?= dateRapport ?>.
+      Toute évolution significative de la situation de l'entreprise ou du contexte macro-économique
+      peut remettre en cause les conclusions.
+    </div>
+
+  </div>
+</div>
+
+<!-- ── FOOTER GLOBAL ─────────────────────────────────────────── -->
+<div class="footer">
+  <table class="footer-table">
+    <tr>
+      <td style="width:33%;">
+        <strong>MIA·PEV V5.1</strong><br>
+        Outil d'Analyse Financière OHADA
+      </td>
+      <td style="width:34%;text-align:center;">
+        Rapport généré le <?= dateRapport ?><br>
+        Référence : <?= codeEntreprise ?>
+      </td>
+      <td style="width:33%;text-align:right;">
+        Document confidentiel<br>
+        Zone OHADA · UEMOA
+      </td>
+    </tr>
+  </table>
+</div>
+
+<div class="confidential">
+  CONFIDENTIEL — Ce document est destiné exclusivement à son destinataire. Toute reproduction ou diffusion est interdite sans autorisation.
+  MIA·PEV est un outil d'aide à la décision — pas un substitut au conseil financier professionnel.
+</div>
+
+</body>
+</html>

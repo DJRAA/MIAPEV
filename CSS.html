@@ -1,0 +1,648 @@
+<style>
+/* ============================================================
+   CSS.html — MIA·PEV V5.1
+   Organisation :
+     1. RESET & BASE
+     2. LAYOUT (#zone-login / #zone-app / sidebar / top-bar)
+     3. COMPOSANTS (boutons, cartes, tableaux, formulaires,
+                    badges, alertes, progress, wizard)
+     4. SIDEBAR V5.1 — Templates + Vue Investisseur
+     5. UTILITAIRES
+     6. RESPONSIVE
+
+   V5.1 — Corrections & ajouts :
+     [CSS-001] Ajout section 4 : styles .template-item centralisés
+               Supprime la duplication entre Sidebar.html <style>
+               et toute vue qui utiliserait ces classes.
+     [CSS-002] Ajout classes .vi-* (Vue Investisseur)
+               pour les cartes métriques PE/VC.
+     [CSS-003] Ajout .read-only-banner — bandeau lecture seule
+               affiché sur les templates en aperçu.
+     [CSS-004] Variable --sidebar-width utilisée partout pour
+               éviter les valeurs hardcodées.
+
+   XSS SECURITY REVIEW (Task 7) :
+     [XSS-CSS-01] Verified: NO JavaScript — pure CSS only
+     [XSS-CSS-02] Verified: NO expression() — zero IE CSS expressions
+     [XSS-CSS-03] Verified: url() used only for @import Google Fonts
+                  (hardcoded URL, no dynamic injection possible)
+     [XSS-CSS-04] Verified: No dynamic style generation — all styles
+                  are static declarations
+     [XSS-CSS-05] Verified: No user-controlled data in any CSS value
+
+   XSS vulnerabilities fixed: 0 (file is inherently safe)
+   ============================================================ */
+
+/* ── 1. RESET & BASE ──────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  height: 100%; width: 100%; overflow: hidden;
+  font-family: 'Segoe UI', Arial, sans-serif;
+  background: #F5F7FA;
+  color: #263238;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* ✅ [CSS-004] Variable sidebar width — une seule source de vérité */
+:root {
+  --sidebar-width: 240px;
+}
+
+@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+/* ── 2. LAYOUT ────────────────────────────────────────────── */
+
+/* Zone login — carte centrée, max 380px */
+#zone-login {
+  width: 100%;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #1a237e 0%, #1565C0 60%, #0288D1 100%);
+  overflow-y: auto;
+}
+
+/* Login card */
+.login-card {
+  background: #fff;
+  border-radius: 12px;
+  padding: 40px 36px;
+  width: 100%;
+  max-width: 380px;
+  box-shadow: 0 8px 40px rgba(0,0,0,0.25);
+}
+
+.logo { text-align: center; margin-bottom: 28px; }
+.logo-icon {
+  width: 56px; height: 56px; border-radius: 50%;
+  background: linear-gradient(135deg, #1565C0, #0288D1);
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 24px; color: #fff; font-weight: 700;
+  margin-bottom: 12px;
+}
+.logo h1 { font-size: 22px; color: #1565C0; font-weight: 700; letter-spacing: -0.5px; }
+.logo p  { font-size: 12px; color: #78909C; margin-top: 2px; }
+
+.btn-login {
+  width: 100%; padding: 13px;
+  background: #1565C0; color: #fff;
+  border: none; border-radius: 7px;
+  font-size: 15px; font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s, opacity 0.2s;
+  margin-top: 6px;
+}
+.btn-login:hover:not(:disabled) { background: #0D47A1; }
+.btn-login:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.error-box {
+  background: #FFEBEE; border: 1px solid #EF9A9A;
+  border-radius: 7px; padding: 10px 14px; margin-top: 16px;
+  font-size: 13px; color: #C62828; display: none;
+}
+
+.loader-inline {
+  display: none; text-align: center; margin-top: 14px;
+  font-size: 13px; color: #1565C0;
+}
+
+.footer-note {
+  text-align: center; margin-top: 22px;
+  font-size: 11px; color: #B0BEC5;
+}
+
+/* Zone app — pleine page */
+#zone-app {
+  width: 100vw; height: 100vh;
+  overflow: hidden;
+  display: flex; flex-direction: column;
+}
+
+#app-wrapper {
+  display: flex; flex: 1;
+  height: 100vh; overflow: hidden; width: 100%;
+}
+
+#main-content {
+  flex: 1; overflow-y: auto;
+  padding: 20px 24px;
+  background: #F5F7FA;
+  min-width: 0;
+}
+
+/* Conteneurs 95% — uniquement dans #zone-app */
+#zone-app .large-container {
+  width: 95%; max-width: 1600px;
+  margin: 0 auto; padding: 20px 0;
+}
+#zone-app .large-container-flat {
+  width: 95%; max-width: 1600px;
+  margin: 0 auto;
+}
+
+/* Top bar */
+.top-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  height: 52px; padding: 0 20px;
+  background: #fff; border-bottom: 1px solid #ECEFF1;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+  position: sticky; top: 0; z-index: 100; width: 100%;
+}
+.top-bar .app-title { font-size: 15px; font-weight: 700; color: #1565C0; letter-spacing: -0.3px; }
+.top-bar .top-actions { display: flex; align-items: center; gap: 12px; }
+
+/* Sidebar */
+#sidebar {
+  width: var(--sidebar-width); min-width: var(--sidebar-width); /* ✅ [CSS-004] */
+  background: #263238;
+  display: flex; flex-direction: column;
+  height: 100vh; overflow-y: auto;
+  flex-shrink: 0; transition: width 0.25s;
+}
+.sidebar-header { padding: 20px 16px 14px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+.sidebar-header .logo-text { font-size: 17px; font-weight: 700; color: #fff; letter-spacing: -0.4px; }
+.sidebar-header .logo-sub  { font-size: 10px; color: #78909C; margin-top: 2px; text-transform: uppercase; letter-spacing: 0.8px; }
+
+.sidebar-nav { flex: 1; padding: 10px 0; }
+.sidebar-nav a {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 16px; color: #B0BEC5; text-decoration: none;
+  font-size: 13px; cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+  border-left: 3px solid transparent;
+}
+.sidebar-nav a:hover,
+.sidebar-nav a.active {
+  background: rgba(255,255,255,0.07); color: #fff; border-left-color: #1565C0;
+}
+.sidebar-nav a .nav-icon { font-size: 16px; width: 20px; text-align: center; flex-shrink: 0; }
+.nav-section { padding: 14px 16px 4px; font-size: 10px; font-weight: 700; color: #546E7A; text-transform: uppercase; letter-spacing: 1px; }
+
+.sidebar-footer { padding: 14px 16px; border-top: 1px solid rgba(255,255,255,0.08); }
+.sidebar-footer .user-info { font-size: 12px; color: #78909C; }
+.sidebar-footer .user-name { font-size: 13px; color: #CFD8DC; font-weight: 600; }
+
+/* Entreprises sidebar */
+.ent-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 16px; cursor: pointer;
+  color: #90A4AE; font-size: 12px;
+  border-left: 3px solid transparent;
+  transition: background 0.15s, color 0.15s;
+}
+.ent-item:hover { background: rgba(255,255,255,0.06); color: #CFD8DC; }
+.ent-item.active { background: rgba(21,101,192,0.15); color: #90CAF9; border-left-color: #1565C0; font-weight: 600; }
+.ent-item .ent-code { font-size: 10px; color: #546E7A; margin-top: 1px; }
+
+/* ── 3. COMPOSANTS ────────────────────────────────────────── */
+
+/* Boutons */
+.btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 9px 18px; border-radius: 7px;
+  font-size: 13px; font-weight: 600; font-family: 'Segoe UI', Arial, sans-serif;
+  cursor: pointer; border: none; text-decoration: none; white-space: nowrap;
+  transition: background 0.18s, opacity 0.18s, box-shadow 0.18s;
+}
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-primary  { background: #1565C0; color: #fff; }
+.btn-primary:hover:not(:disabled)  { background: #0D47A1; box-shadow: 0 3px 10px rgba(13,71,161,0.25); }
+.btn-outline  { background: transparent; color: #1565C0; border: 1.5px solid #1565C0; }
+.btn-outline:hover:not(:disabled)  { background: #E3F2FD; }
+.btn-text     { background: transparent; color: #546E7A; padding: 9px 12px; }
+.btn-text:hover:not(:disabled)     { background: #ECEFF1; color: #263238; }
+.btn-warning  { background: #F57F17; color: #fff; }
+.btn-warning:hover:not(:disabled)  { background: #E65100; }
+.btn-danger   { background: #C62828; color: #fff; }
+.btn-danger:hover:not(:disabled)   { background: #B71C1C; }
+.btn-sm { padding: 5px 12px; font-size: 12px; }
+.btn-lg { padding: 12px 28px; font-size: 15px; }
+
+/* Cartes */
+.card { background: #fff; border-radius: 10px; padding: 20px; box-shadow: 0 1px 6px rgba(0,0,0,0.07); margin-bottom: 18px; }
+.card-title { font-size: 14px; font-weight: 700; color: #263238; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid #ECEFF1; }
+
+/* Tableaux */
+.table-styled { width: 100%; border-collapse: collapse; margin: 12px 0; background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+.table-styled th { background: #263238; color: #fff; padding: 10px 14px; font-size: 12px; font-weight: 600; text-align: left; letter-spacing: 0.3px; }
+.table-styled td { padding: 9px 14px; border-bottom: 1px solid #ECEFF1; font-size: 13px; color: #37474F; }
+.table-styled tr:last-child td { border-bottom: none; }
+.table-styled tr:hover td { background: #F5F7FA; }
+.table-styled tr:nth-child(even) td { background: #FAFBFC; }
+
+/* Formulaires */
+.form-group { margin-bottom: 16px; }
+.form-group label {
+  display: block; font-size: 12px; font-weight: 600;
+  color: #455A64; margin-bottom: 6px;
+  text-transform: uppercase; letter-spacing: 0.4px;
+}
+.form-group input,
+.form-group select,
+.form-group textarea {
+  width: 100%; padding: 10px 13px;
+  border: 1.5px solid #CFD8DC; border-radius: 7px;
+  font-size: 14px; color: #263238;
+  font-family: 'Segoe UI', Arial, sans-serif;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  outline: none; background: #fff;
+}
+.form-group input:focus,
+.form-group select:focus,
+.form-group textarea:focus { border-color: #1565C0; box-shadow: 0 0 0 3px rgba(21,101,192,0.1); }
+
+.fin-input {
+  width: 100%; padding: 6px 10px;
+  border: 1px solid #CFD8DC; border-radius: 5px;
+  font-size: 13px; text-align: right; color: #263238; outline: none;
+}
+.fin-input:focus { border-color: #1565C0; box-shadow: 0 0 0 2px rgba(21,101,192,0.1); }
+
+/* Badges */
+.badge { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: 600; line-height: 1.4; }
+.badge-success { background: #E8F5E9; color: #2E7D32; }
+.badge-warning { background: #FFF8E1; color: #F57F17; }
+.badge-danger  { background: #FFEBEE; color: #C62828; }
+.badge-info    { background: #E3F2FD; color: #1565C0; }
+.badge-neutral { background: #ECEFF1; color: #546E7A; }
+
+/* Alertes */
+.alert { padding: 11px 16px; border-radius: 7px; font-size: 13px; margin-bottom: 14px; line-height: 1.5; }
+.alert-success { background: #E8F5E9; color: #2E7D32; border-left: 3px solid #2E7D32; }
+.alert-warning { background: #FFF8E1; color: #E65100; border-left: 3px solid #F57F17; }
+.alert-danger  { background: #FFEBEE; color: #C62828; border-left: 3px solid #C62828; }
+.alert-info    { background: #E3F2FD; color: #1565C0; border-left: 3px solid #1565C0; }
+
+/* Loader / Spinner */
+.loader-overlay { position: fixed; inset: 0; background: rgba(38,50,56,0.45); display: flex; align-items: center; justify-content: center; z-index: 9999; }
+.loader-overlay.hidden { display: none; }
+.loader-box { background: #fff; border-radius: 12px; padding: 28px 36px; text-align: center; box-shadow: 0 8px 32px rgba(0,0,0,0.2); min-width: 200px; }
+.spinner    { width: 44px; height: 44px; border: 4px solid #BBDEFB; border-top-color: #1565C0; border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 14px; }
+.spinner-sm { display: inline-block; width: 16px; height: 16px; border: 2px solid #BBDEFB; border-top-color: #1565C0; border-radius: 50%; animation: spin 0.7s linear infinite; vertical-align: middle; margin-right: 6px; }
+
+/* Wizard stepper */
+.wizard-stepper { display: flex; align-items: center; justify-content: center; padding: 20px 0; margin-bottom: 24px; flex-wrap: nowrap; }
+.step-circle {
+  width: 40px; height: 40px; border-radius: 50%;
+  background: #ECEFF1; border: 2px solid #CFD8DC;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 700; color: #90A4AE;
+  cursor: default; transition: all 0.2s; flex-shrink: 0;
+}
+.step-circle.active { background: #1565C0; border-color: #1565C0; color: #fff; box-shadow: 0 0 0 4px rgba(21,101,192,0.2); transform: scale(1.1); }
+.step-circle.done   { background: #27AE60; border-color: #27AE60; color: #fff; }
+.line { flex: 1; height: 2px; background: #CFD8DC; margin: 0 6px; min-width: 30px; transition: background 0.3s; }
+.line.done { background: #27AE60; }
+
+/* Progress */
+.progress-fill    { background: #1565C0; transition: width 0.4s ease; }
+.progress-done    { background: #27AE60 !important; }
+.progress-error   { background: #C62828 !important; }
+.progress-timeout { background: #F57F17 !important; }
+
+
+/* ── 4. SIDEBAR V5.1 — Templates & Vue Investisseur ──────── */
+/* ✅ [CSS-001] Styles centralisés ici — supprime la duplication
+   du bloc <style> dans Sidebar.html.
+   Sidebar.html ne doit plus contenir ces classes.           */
+
+/* ── 4a. Items templates dans la sidebar ─────────────────── */
+.template-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 16px;
+  cursor: pointer;
+  color: #78909C;
+  font-size: 12px;
+  border-left: 3px solid transparent;
+  transition: background 0.15s, color 0.15s, border-left-color 0.15s;
+  position: relative;
+}
+.template-item:hover {
+  background: rgba(255,255,255,0.05);
+  color: #B0BEC5;
+  border-left-color: rgba(21,101,192,0.4);
+}
+.template-item.active {
+  background: rgba(21,101,192,0.12);
+  color: #90CAF9;
+  border-left-color: #1565C0;
+}
+
+/* Icône template */
+.template-item .tpl-icone {
+  font-size: 16px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+/* Corps texte */
+.template-item .tpl-body {
+  flex: 1;
+  min-width: 0;
+}
+.template-item .tpl-nom {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #B0BEC5;
+  line-height: 1.3;
+}
+.template-item.active .tpl-nom {
+  color: #90CAF9;
+}
+.template-item .tpl-meta {
+  font-size: 10px;
+  color: #546E7A;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Badge difficulté */
+.tpl-badge-difficulte {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  margin-top: 2px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+.tpl-badge-debutant     { background: rgba(46,125,50,0.25);  color: #81C784; }
+.tpl-badge-intermediaire{ background: rgba(21,101,192,0.25); color: #90CAF9; }
+.tpl-badge-avance       { background: rgba(230,81,0,0.25);   color: #FFCC80; }
+.tpl-badge-expert       { background: rgba(183,28,28,0.25);  color: #EF9A9A; }
+
+/* Bouton info (ouvre la modal aperçu) */
+.template-item .tpl-info-btn {
+  background: transparent;
+  border: none;
+  color: #546E7A;
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 13px;
+  line-height: 1;
+  flex-shrink: 0;
+  transition: color 0.15s;
+}
+.template-item .tpl-info-btn:hover {
+  color: #90CAF9;
+}
+
+/* Label "MODÈLE" discret au-dessus de la liste */
+.templates-label {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: #37474F;
+  padding: 0 16px 4px;
+}
+
+/* ── 4b. Bandeau lecture seule [CSS-003] ─────────────────── */
+/* Affiché en haut du main-content quand un template est ouvert
+   en mode aperçu. Empêche toute confusion avec une entreprise
+   réelle modifiable.                                         */
+.read-only-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  background: #FFF8E1;
+  border-bottom: 2px solid #FFB300;
+  font-size: 13px;
+  color: #E65100;
+  font-weight: 600;
+  position: sticky;
+  top: 0;
+  z-index: 90;
+}
+.read-only-banner .read-only-icon {
+  font-size: 16px;
+  flex-shrink: 0;
+}
+.read-only-banner .read-only-text {
+  flex: 1;
+}
+.read-only-banner .read-only-btn {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 12px;
+  background: #E65100;
+  color: #fff;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background 0.15s;
+  flex-shrink: 0;
+}
+.read-only-banner .read-only-btn:hover { background: #BF360C; }
+
+/* ── 4c. Vue Investisseur — cartes métriques PE/VC [CSS-002] */
+/* Classes .vi-* utilisées dans VueInvestisseur.html
+   Centralisées ici pour éviter les styles inline et la
+   duplication entre les vues Results et VueInvestisseur.   */
+
+/* Conteneur grille métriques */
+.vi-metrics-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+/* Carte métrique individuelle */
+.vi-metric-card {
+  flex: 1;
+  min-width: 140px;
+  background: #fff;
+  border-radius: 10px;
+  padding: 16px 14px;
+  text-align: center;
+  box-shadow: 0 1px 6px rgba(0,0,0,0.07);
+  border-top: 3px solid #1565C0;
+  transition: box-shadow 0.2s, transform 0.2s;
+}
+.vi-metric-card:hover {
+  box-shadow: 0 4px 14px rgba(0,0,0,0.1);
+  transform: translateY(-2px);
+}
+
+/* Couleurs de bordure selon le type de métrique */
+.vi-metric-card.vi-positive { border-top-color: #27AE60; }
+.vi-metric-card.vi-warning  { border-top-color: #F57F17; }
+.vi-metric-card.vi-negative { border-top-color: #C62828; }
+.vi-metric-card.vi-neutral  { border-top-color: #546E7A; }
+
+.vi-metric-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: #78909C;
+  margin-bottom: 8px;
+}
+
+.vi-metric-value {
+  font-size: 22px;
+  font-weight: 700;
+  color: #1565C0;
+  line-height: 1.1;
+  margin-bottom: 4px;
+}
+.vi-metric-card.vi-positive .vi-metric-value { color: #2E7D32; }
+.vi-metric-card.vi-warning  .vi-metric-value { color: #E65100; }
+.vi-metric-card.vi-negative .vi-metric-value { color: #C62828; }
+.vi-metric-card.vi-neutral  .vi-metric-value { color: #37474F; }
+
+.vi-metric-sub {
+  font-size: 11px;
+  color: #90A4AE;
+}
+
+/* Tableau comparaison méthodes */
+.vi-table-methodes {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 10px 0;
+}
+.vi-table-methodes th {
+  background: #263238;
+  color: #fff;
+  padding: 10px 14px;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: left;
+  letter-spacing: 0.3px;
+}
+.vi-table-methodes td {
+  padding: 9px 14px;
+  border-bottom: 1px solid #ECEFF1;
+  font-size: 13px;
+  color: #37474F;
+}
+.vi-table-methodes .vi-row-total td {
+  background: #E3F2FD;
+  font-weight: 700;
+  color: #1565C0;
+  border-top: 2px solid #1565C0;
+}
+.vi-table-methodes .vi-bar-cell {
+  width: 120px;
+  padding-right: 8px;
+}
+.vi-bar-bg {
+  background: #ECEFF1;
+  border-radius: 4px;
+  height: 8px;
+  overflow: hidden;
+}
+.vi-bar-fill {
+  height: 8px;
+  border-radius: 4px;
+  background: #1565C0;
+  transition: width 0.4s ease;
+}
+
+/* Fourchette valorisation (réutilisé depuis Results.html) */
+.vi-fourchette-box {
+  text-align: center;
+  padding: 22px;
+  background: #E3F2FD;
+  border: 2px solid #1565C0;
+  border-radius: 10px;
+  margin: 16px 0;
+}
+.vi-fourchette-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: #546E7A;
+  margin-bottom: 8px;
+}
+.vi-fourchette-value {
+  font-size: 26px;
+  font-weight: 700;
+  color: #1565C0;
+}
+.vi-fourchette-sub {
+  font-size: 12px;
+  color: #78909C;
+  margin-top: 6px;
+}
+
+/* Score bar (fiabilité) */
+.vi-score-bar-bg {
+  background: #ECEFF1;
+  height: 10px;
+  border-radius: 5px;
+  margin: 6px 0;
+  overflow: hidden;
+}
+.vi-score-bar-fill {
+  height: 10px;
+  border-radius: 5px;
+  transition: width 0.5s ease;
+}
+.vi-score-bar-fill.vi-score-high   { background: #27AE60; }
+.vi-score-bar-fill.vi-score-medium { background: #F57F17; }
+.vi-score-bar-fill.vi-score-low    { background: #C62828; }
+
+/* ── 5. UTILITAIRES ───────────────────────────────────────── */
+.text-muted   { color: #78909C; font-size: 12px; }
+.text-center  { text-align: center; }
+.text-right   { text-align: right; }
+.text-bold    { font-weight: 700; }
+.mt-8  { margin-top: 8px; }    .mb-8  { margin-bottom: 8px; }
+.mt-16 { margin-top: 16px; }   .mb-16 { margin-bottom: 16px; }
+.mt-24 { margin-top: 24px; }   .mb-24 { margin-bottom: 24px; }
+.hidden       { display: none !important; }
+.flex         { display: flex; }
+.flex-between { display: flex; justify-content: space-between; align-items: center; }
+.flex-center  { display: flex; justify-content: center; align-items: center; }
+.gap-8        { gap: 8px; }
+.gap-16       { gap: 16px; }
+.w-100        { width: 100%; }
+
+/* Grille */
+.container       { max-width: 1100px; margin: 0 auto; padding: 0 16px; }
+.container-fluid { width: 100%; padding: 0 16px; }
+.row { display: flex; flex-wrap: wrap; margin: 0 -10px; }
+.col-md-3, .col-md-4, .col-md-6,
+.col-md-8, .col-md-9, .col-md-12 { padding: 0 10px; width: 100%; }
+
+/* ── 6. RESPONSIVE ────────────────────────────────────────── */
+@media (min-width: 768px) {
+  .col-md-3  { width: 25%; }
+  .col-md-4  { width: 33.33%; }
+  .col-md-6  { width: 50%; }
+  .col-md-8  { width: 66.66%; }
+  .col-md-9  { width: 75%; }
+  .col-md-12 { width: 100%; }
+}
+
+@media (max-width: 900px) {
+  :root { --sidebar-width: 200px; } /* ✅ [CSS-004] */
+  #zone-app .large-container,
+  #zone-app .large-container-flat { width: 100%; padding-left: 12px; padding-right: 12px; }
+  #main-content  { padding: 14px 12px; }
+}
+
+@media (max-width: 680px) {
+  #sidebar       { display: none; }
+  #main-content  { padding: 12px 8px; }
+  #zone-app .large-container { width: 100%; padding: 10px 8px; }
+  .vi-metrics-grid { gap: 8px; }
+  .vi-metric-card { min-width: 110px; padding: 12px 10px; }
+  .vi-metric-value { font-size: 18px; }
+}
+</style>

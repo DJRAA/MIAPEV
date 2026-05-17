@@ -1,0 +1,1883 @@
+<!-- ============================================================
+     Lexique.html — MIA·PEV V5.1
+     Module Lexique Financier OHADA — Version enrichie
+     Sprint S15 — Migration V4 → V5.1 complète
+     Corrections : titre, synonymes, liens wizard 7 étapes
+     Architecture : module autonome, zéro dépendance .gs
+     Connexion plateforme : via window._SESSION + _codeEntrepriseActif
+     Chargé via getVueHtml('Lexique') dans SERVICES.gs
+     ES5 strict — compatible Apps Script Rhino
+
+     XSS SECURITY REVIEW (Task 7) :
+       [XSS-LEX-01] _escLex() renamed to _s() — project-wide standard helper
+       [XSS-LEX-02] impactValorisation[].dir CSS class now validated against
+                    whitelist (up/down/neutral) — prevents class injection
+       [XSS-LEX-03] Verified: _s() applied to ALL dynamic data in innerHTML
+                    (terme, abrev, resume, definition, formule, variables,
+                    impact text, contexteAfrique, benchmarks, piege, ohada,
+                    quiz data, related links, model data)
+       [XSS-LEX-04] Verified: LEX_CAT_LABELS keys are hardcoded (safe)
+       [XSS-LEX-05] Verified: textContent used for counters (safe)
+       [XSS-LEX-06] Verified: onclick handlers use _s()-escaped IDs (safe)
+     ============================================================ -->
+
+<style>
+/* ============================================================
+   LEXIQUE — DESIGN SYSTEM
+   Thème : Luxury Refined — Finance africaine premium
+   ============================================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600&family=JetBrains+Mono:wght@400;500&display=swap');
+
+:root {
+  --lex-navy:      #0A1628;
+  --lex-blue:      #1245A8;
+  --lex-blue-mid:  #1E5FD8;
+  --lex-blue-soft: #EBF1FC;
+  --lex-gold:      #C9952A;
+  --lex-gold-soft: #FDF6E7;
+  --lex-green:     #0D7A4E;
+  --lex-green-soft:#E6F5EE;
+  --lex-red:       #B91C1C;
+  --lex-red-soft:  #FEF2F2;
+  --lex-orange:    #C2410C;
+  --lex-orange-soft:#FFF4EE;
+  --lex-slate:     #64748B;
+  --lex-slate-light:#F1F5F9;
+  --lex-border:    #E2E8F0;
+  --lex-white:     #FFFFFF;
+  --lex-bg:        #F8FAFD;
+
+  --font-display:  'DM Serif Display', Georgia, serif;
+  --font-body:     'DM Sans', system-ui, sans-serif;
+  --font-mono:     'JetBrains Mono', 'Courier New', monospace;
+
+  --radius-sm:  6px;
+  --radius-md:  10px;
+  --radius-lg:  16px;
+  --radius-xl:  24px;
+
+  --shadow-sm:  0 1px 3px rgba(10,22,40,0.06), 0 1px 2px rgba(10,22,40,0.04);
+  --shadow-md:  0 4px 16px rgba(10,22,40,0.08), 0 2px 6px rgba(10,22,40,0.05);
+  --shadow-lg:  0 12px 40px rgba(10,22,40,0.12), 0 4px 12px rgba(10,22,40,0.07);
+  --shadow-glow:0 0 0 3px rgba(18,69,168,0.12);
+}
+
+/* ── RESET LEXIQUE ── */
+#lex-root * { box-sizing: border-box; margin: 0; padding: 0; }
+#lex-root {
+  font-family: var(--font-body);
+  background: var(--lex-bg);
+  color: var(--lex-navy);
+  min-height: 100%;
+  padding: 0 0 60px;
+}
+
+/* ── HERO HEADER ── */
+.lex-hero {
+  background: linear-gradient(135deg, var(--lex-navy) 0%, #162444 50%, #1a2d55 100%);
+  padding: 36px 40px 32px;
+  position: relative;
+  overflow: hidden;
+}
+.lex-hero::before {
+  content: '';
+  position: absolute;
+  top: -60px; right: -60px;
+  width: 300px; height: 300px;
+  background: radial-gradient(circle, rgba(18,69,168,0.3) 0%, transparent 70%);
+  border-radius: 50%;
+}
+.lex-hero::after {
+  content: '';
+  position: absolute;
+  bottom: -40px; left: 30%;
+  width: 200px; height: 200px;
+  background: radial-gradient(circle, rgba(201,149,42,0.15) 0%, transparent 70%);
+  border-radius: 50%;
+}
+.lex-hero-inner {
+  position: relative; z-index: 1;
+  display: flex; align-items: flex-start; justify-content: space-between;
+  flex-wrap: wrap; gap: 16px;
+}
+.lex-hero-left {}
+.lex-hero-tag {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: rgba(201,149,42,0.15);
+  border: 1px solid rgba(201,149,42,0.3);
+  color: #E8B84B;
+  font-size: 10px; font-weight: 600;
+  letter-spacing: 1.2px; text-transform: uppercase;
+  padding: 4px 12px; border-radius: 20px;
+  margin-bottom: 12px;
+}
+.lex-hero-title {
+  font-family: var(--font-display);
+  font-size: 28px;
+  color: #fff;
+  line-height: 1.15;
+  margin-bottom: 6px;
+  font-weight: 400;
+}
+.lex-hero-title em {
+  font-style: italic;
+  color: #E8B84B;
+}
+.lex-hero-sub {
+  font-size: 13px;
+  color: rgba(255,255,255,0.55);
+  font-weight: 300;
+  letter-spacing: 0.2px;
+}
+.lex-hero-stats {
+  display: flex; gap: 20px; flex-wrap: wrap;
+  align-self: center;
+}
+.lex-stat-pill {
+  text-align: center;
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: var(--radius-md);
+  padding: 10px 16px;
+  min-width: 80px;
+}
+.lex-stat-pill .num {
+  font-family: var(--font-display);
+  font-size: 20px; color: #E8B84B;
+  line-height: 1;
+}
+.lex-stat-pill .lbl {
+  font-size: 10px; color: rgba(255,255,255,0.45);
+  text-transform: uppercase; letter-spacing: 0.8px;
+  margin-top: 3px;
+}
+
+/* ── SEARCH BAR ── */
+.lex-search-zone {
+  padding: 20px 40px 0;
+  position: relative;
+}
+.lex-search-wrap {
+  position: relative;
+  max-width: 100%;
+}
+.lex-search-icon {
+  position: absolute; left: 16px; top: 50%;
+  transform: translateY(-50%);
+  color: var(--lex-slate); font-size: 16px;
+  pointer-events: none;
+}
+#lex-search {
+  width: 100%;
+  padding: 14px 20px 14px 46px;
+  font-family: var(--font-body);
+  font-size: 14px;
+  border: 2px solid var(--lex-border);
+  border-radius: var(--radius-lg);
+  background: var(--lex-white);
+  color: var(--lex-navy);
+  outline: none;
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+#lex-search:focus {
+  border-color: var(--lex-blue-mid);
+  box-shadow: var(--shadow-glow);
+}
+#lex-search::placeholder { color: #94A3B8; }
+.lex-search-clear {
+  position: absolute; right: 14px; top: 50%;
+  transform: translateY(-50%);
+  background: none; border: none; cursor: pointer;
+  color: #94A3B8; font-size: 18px; line-height: 1;
+  padding: 4px; border-radius: 50%;
+  transition: color 0.15s, background 0.15s;
+  display: none;
+}
+.lex-search-clear:hover { color: var(--lex-navy); background: var(--lex-slate-light); }
+.lex-search-clear.visible { display: flex; align-items: center; }
+
+/* ── MODE TOGGLE ── */
+.lex-controls {
+  padding: 16px 40px;
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 12px;
+}
+.lex-mode-toggle {
+  display: flex; align-items: center; gap: 8px;
+}
+.lex-mode-btn {
+  display: flex; align-items: center; gap: 6px;
+  padding: 7px 14px;
+  font-family: var(--font-body);
+  font-size: 12px; font-weight: 500;
+  border-radius: 20px;
+  cursor: pointer;
+  border: 1.5px solid var(--lex-border);
+  background: var(--lex-white);
+  color: var(--lex-slate);
+  transition: all 0.2s;
+}
+.lex-mode-btn.active {
+  border-color: var(--lex-blue-mid);
+  background: var(--lex-blue-soft);
+  color: var(--lex-blue);
+}
+.lex-mode-btn:hover:not(.active) {
+  border-color: #CBD5E1; background: var(--lex-slate-light);
+}
+.lex-results-count {
+  font-size: 12px; color: var(--lex-slate);
+  font-weight: 500;
+}
+.lex-results-count strong { color: var(--lex-navy); }
+
+/* ── CATÉGORIES ── */
+.lex-cats {
+  padding: 0 40px 20px;
+  display: flex; flex-wrap: wrap; gap: 8px;
+}
+.lex-cat-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 8px 14px;
+  font-family: var(--font-body);
+  font-size: 12px; font-weight: 500;
+  border-radius: 20px;
+  cursor: pointer;
+  border: 1.5px solid var(--lex-border);
+  background: var(--lex-white);
+  color: var(--lex-slate);
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+.lex-cat-btn:hover:not(.active) {
+  border-color: #CBD5E1; background: var(--lex-slate-light); color: var(--lex-navy);
+}
+.lex-cat-btn.active {
+  border-color: transparent;
+  font-weight: 600;
+}
+.lex-cat-btn[data-cat="TOUS"].active        { background: var(--lex-navy); color: #fff; }
+.lex-cat-btn[data-cat="VALORISATION"].active{ background: var(--lex-blue); color: #fff; }
+.lex-cat-btn[data-cat="WACC"].active        { background: #6D28D9; color: #fff; }
+.lex-cat-btn[data-cat="RATIOS"].active      { background: #0891B2; color: #fff; }
+.lex-cat-btn[data-cat="OHADA"].active       { background: var(--lex-green); color: #fff; }
+.lex-cat-btn[data-cat="PEVC"].active        { background: var(--lex-orange); color: #fff; }
+.lex-cat-btn[data-cat="MARCHES"].active     { background: #B45309; color: #fff; }
+.lex-cat-btn[data-cat="DEVISES"].active     { background: #374151; color: #fff; }
+.lex-cat-btn[data-cat="GESTION"].active     { background: var(--lex-red); color: #fff; }
+
+/* ── SECTION TITLE ── */
+.lex-section-header {
+  padding: 8px 40px 12px;
+  display: flex; align-items: center; gap: 12px;
+}
+.lex-section-line {
+  flex: 1; height: 1px;
+  background: linear-gradient(90deg, var(--lex-border) 0%, transparent 100%);
+}
+.lex-section-label {
+  font-family: var(--font-display);
+  font-size: 15px; color: var(--lex-navy);
+  font-weight: 400; white-space: nowrap;
+}
+
+/* ── GRILLE DES TERMES ── */
+.lex-grid {
+  padding: 0 40px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 14px;
+}
+
+/* ── CARTE TERME ── */
+.lex-card {
+  background: var(--lex-white);
+  border-radius: var(--radius-lg);
+  border: 1.5px solid var(--lex-border);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  transition: box-shadow 0.2s, border-color 0.2s, transform 0.15s;
+  cursor: pointer;
+}
+.lex-card:hover {
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+}
+.lex-card.expanded {
+  grid-column: 1 / -1;
+  cursor: default;
+  box-shadow: var(--shadow-lg);
+  border-color: transparent;
+}
+
+/* Bande couleur gauche */
+.lex-card-inner { display: flex; }
+.lex-card-stripe {
+  width: 4px; flex-shrink: 0;
+  border-radius: 0;
+}
+.lex-card[data-cat="VALORISATION"] .lex-card-stripe { background: var(--lex-blue); }
+.lex-card[data-cat="WACC"]         .lex-card-stripe { background: #7C3AED; }
+.lex-card[data-cat="RATIOS"]       .lex-card-stripe { background: #0891B2; }
+.lex-card[data-cat="OHADA"]        .lex-card-stripe { background: var(--lex-green); }
+.lex-card[data-cat="PEVC"]         .lex-card-stripe { background: var(--lex-orange); }
+.lex-card[data-cat="MARCHES"]      .lex-card-stripe { background: #B45309; }
+.lex-card[data-cat="DEVISES"]      .lex-card-stripe { background: #374151; }
+.lex-card[data-cat="GESTION"]      .lex-card-stripe { background: var(--lex-red); }
+
+.lex-card-body { flex: 1; padding: 16px 18px; }
+
+/* Header de carte */
+.lex-card-head {
+  display: flex; align-items: flex-start;
+  justify-content: space-between; gap: 8px;
+  margin-bottom: 8px;
+}
+.lex-card-title-wrap {}
+.lex-card-titre {
+  font-family: var(--font-display);
+  font-size: 16px; font-weight: 400;
+  color: var(--lex-navy); line-height: 1.2;
+}
+.lex-card-abrev {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 10px; font-weight: 500;
+  color: var(--lex-blue);
+  background: var(--lex-blue-soft);
+  border-radius: 4px;
+  padding: 2px 7px; margin-top: 4px;
+  letter-spacing: 0.3px;
+}
+.lex-card-badges {
+  display: flex; align-items: center; gap: 6px;
+  flex-shrink: 0; margin-top: 2px;
+}
+.lex-niveau {
+  font-size: 10px; font-weight: 600;
+  padding: 2px 8px; border-radius: 20px;
+  white-space: nowrap;
+}
+.lex-niveau-debutant   { background: var(--lex-green-soft);  color: var(--lex-green); }
+.lex-niveau-moyen      { background: var(--lex-gold-soft);   color: #92680A; }
+.lex-niveau-avance     { background: var(--lex-red-soft);    color: var(--lex-red); }
+.lex-expand-icon {
+  color: var(--lex-slate); font-size: 18px; line-height: 1;
+  flex-shrink: 0; margin-top: 2px;
+  transition: transform 0.25s;
+}
+.lex-card.expanded .lex-expand-icon { transform: rotate(45deg); }
+
+/* Résumé court */
+.lex-card-resume {
+  font-size: 13px; color: #475569; line-height: 1.6;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.lex-card.expanded .lex-card-resume {
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+
+/* Tags usage plateforme */
+.lex-usage-tags {
+  display: flex; flex-wrap: wrap; gap: 5px;
+  margin-top: 10px;
+}
+.lex-usage-tag {
+  font-size: 10px; font-weight: 500;
+  padding: 2px 8px; border-radius: 4px;
+  background: #F1F5F9; color: #475569;
+  border: 1px solid #E2E8F0;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.lex-usage-tag:hover { background: var(--lex-blue-soft); color: var(--lex-blue); }
+
+/* ── CONTENU ÉTENDU ── */
+.lex-expanded-content {
+  display: none;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--lex-border);
+}
+.lex-card.expanded .lex-expanded-content { display: block; }
+
+/* Grille interne sections */
+.lex-sections-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+/* Section générique */
+.lex-section {
+  background: var(--lex-slate-light);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+}
+.lex-section-title {
+  font-size: 10px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 1px;
+  color: var(--lex-slate); margin-bottom: 8px;
+  display: flex; align-items: center; gap: 6px;
+}
+.lex-section-title .ico { font-size: 13px; }
+.lex-section-body {
+  font-size: 13px; color: #374151; line-height: 1.65;
+}
+
+/* Formule */
+.lex-section.formule {
+  background: var(--lex-navy);
+  grid-column: 1 / -1;
+}
+.lex-section.formule .lex-section-title { color: rgba(255,255,255,0.5); }
+.lex-section.formule .lex-formula-text {
+  font-family: var(--font-mono);
+  font-size: 13px; color: #93C5FD;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.lex-section.formule .lex-formula-vars {
+  margin-top: 10px;
+  display: flex; flex-wrap: wrap; gap: 8px;
+}
+.lex-formula-var {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  background: rgba(255,255,255,0.07);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 4px;
+  padding: 3px 9px; color: rgba(255,255,255,0.75);
+}
+.lex-formula-var strong { color: #FDE68A; font-weight: 500; }
+
+/* Impact valorisation */
+.lex-section.impact { background: var(--lex-blue-soft); }
+.lex-section.impact .lex-section-title { color: var(--lex-blue); }
+.lex-impact-arrows {
+  display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px;
+}
+.lex-impact-arrow {
+  font-size: 12px; font-weight: 600;
+  padding: 4px 12px; border-radius: 20px;
+  display: flex; align-items: center; gap: 5px;
+}
+.lex-impact-arrow.up   { background: #D1FAE5; color: #065F46; }
+.lex-impact-arrow.down { background: #FEE2E2; color: #991B1B; }
+.lex-impact-arrow.neutral { background: #F1F5F9; color: #475569; }
+
+/* Piège analyste */
+.lex-section.piege { background: var(--lex-gold-soft); border-left: 3px solid var(--lex-gold); }
+.lex-section.piege .lex-section-title { color: #92680A; }
+
+/* Contexte Afrique */
+.lex-section.afrique { background: var(--lex-green-soft); }
+.lex-section.afrique .lex-section-title { color: var(--lex-green); }
+
+/* OHADA ref */
+.lex-section.ohada { background: #ECFDF5; border-left: 3px solid var(--lex-green); }
+.lex-section.ohada .lex-section-title { color: var(--lex-green); }
+
+/* Benchmark */
+.lex-benchmark-table {
+  width: 100%; border-collapse: collapse; margin-top: 4px;
+}
+.lex-benchmark-table td {
+  font-size: 12px; padding: 4px 0; color: #374151;
+  border-bottom: 1px solid rgba(0,0,0,0.05);
+}
+.lex-benchmark-table td:first-child { font-weight: 600; color: var(--lex-navy); width: 55%; }
+.lex-benchmark-table td:last-child {
+  font-family: var(--font-mono); font-size: 11px; text-align: right;
+  color: var(--lex-blue);
+}
+
+/* Liens inter-termes */
+.lex-related {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--lex-border);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+}
+.lex-related-label {
+  font-size: 11px; font-weight: 600;
+  color: var(--lex-slate); text-transform: uppercase;
+  letter-spacing: 0.8px;
+}
+.lex-related-link {
+  font-size: 12px; font-weight: 500;
+  padding: 4px 12px; border-radius: 20px;
+  background: var(--lex-blue-soft);
+  color: var(--lex-blue);
+  border: 1px solid rgba(18,69,168,0.15);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.lex-related-link:hover { background: var(--lex-blue); color: #fff; }
+
+/* Modèle actif (connexion plateforme) */
+.lex-live-section {
+  margin-top: 12px;
+  background: linear-gradient(135deg, #0A1628 0%, #162444 100%);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  display: none;
+}
+.lex-live-section.visible { display: block; }
+.lex-live-title {
+  font-size: 10px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 1px;
+  color: #E8B84B; margin-bottom: 10px;
+  display: flex; align-items: center; gap: 6px;
+}
+.lex-live-grid {
+  display: flex; flex-wrap: wrap; gap: 8px;
+}
+.lex-live-pill {
+  background: rgba(255,255,255,0.07);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: var(--radius-sm);
+  padding: 6px 12px;
+  font-size: 12px; color: rgba(255,255,255,0.8);
+}
+.lex-live-pill strong {
+  font-family: var(--font-mono);
+  color: #93C5FD; font-size: 13px;
+}
+
+/* Quiz */
+.lex-quiz {
+  margin-top: 12px;
+  background: linear-gradient(135deg, #F8FAFD 0%, #EBF1FC 100%);
+  border: 1px solid rgba(18,69,168,0.1);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+}
+.lex-quiz-label {
+  font-size: 10px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 1px;
+  color: var(--lex-blue); margin-bottom: 8px;
+}
+.lex-quiz-q {
+  font-size: 13px; font-weight: 500; color: var(--lex-navy);
+  margin-bottom: 10px;
+}
+.lex-quiz-options {
+  display: flex; flex-wrap: wrap; gap: 7px;
+}
+.lex-quiz-opt {
+  font-size: 12px; font-weight: 500;
+  padding: 6px 14px; border-radius: 20px;
+  border: 1.5px solid var(--lex-border);
+  background: var(--lex-white);
+  color: var(--lex-navy);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.lex-quiz-opt:hover { border-color: var(--lex-blue-mid); color: var(--lex-blue); }
+.lex-quiz-opt.correct { border-color: var(--lex-green); background: var(--lex-green-soft); color: var(--lex-green); }
+.lex-quiz-opt.wrong   { border-color: var(--lex-red); background: var(--lex-red-soft); color: var(--lex-red); }
+.lex-quiz-feedback {
+  font-size: 12px; margin-top: 8px;
+  color: var(--lex-slate); display: none;
+}
+.lex-quiz-feedback.visible { display: block; }
+
+/* ── ÉTAT VIDE ── */
+.lex-empty {
+  padding: 60px 40px;
+  text-align: center;
+}
+.lex-empty-icon { font-size: 48px; margin-bottom: 16px; }
+.lex-empty-title {
+  font-family: var(--font-display);
+  font-size: 20px; color: var(--lex-navy); margin-bottom: 8px;
+}
+.lex-empty-sub { font-size: 13px; color: var(--lex-slate); }
+
+/* ── RESPONSIVE ── */
+@media (max-width: 780px) {
+  .lex-hero { padding: 24px 20px 20px; }
+  .lex-search-zone,
+  .lex-controls,
+  .lex-cats,
+  .lex-grid,
+  .lex-section-header { padding-left: 16px; padding-right: 16px; }
+  .lex-hero-stats { display: none; }
+  .lex-grid { grid-template-columns: 1fr; }
+  .lex-sections-grid { grid-template-columns: 1fr; }
+  .lex-hero-title { font-size: 22px; }
+}
+</style>
+
+<div id="lex-root">
+
+  <!-- HERO -->
+  <div class="lex-hero">
+    <div class="lex-hero-inner">
+      <div class="lex-hero-left">
+        <div class="lex-hero-tag">📚 Base de connaissance · MIA·PEV V5.1 · Zone OHADA</div>
+        <div class="lex-hero-title">Lexique Financier <em>OHADA</em></div>
+        <div class="lex-hero-sub">Terminologie PE/VC · Valorisation · SYSCOHADA · Marchés africains · V5.1</div>
+      </div>
+      <div class="lex-hero-stats">
+        <div class="lex-stat-pill">
+          <div class="num" id="lex-count-total">20</div>
+          <div class="lbl">Termes</div>
+        </div>
+        <div class="lex-stat-pill">
+          <div class="num">8</div>
+          <div class="lbl">Catégories</div>
+        </div>
+        <div class="lex-stat-pill">
+          <div class="num" id="lex-count-ohada">12</div>
+          <div class="lbl">Réf. OHADA</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SEARCH -->
+  <div class="lex-search-zone">
+    <div class="lex-search-wrap">
+      <span class="lex-search-icon">🔍</span>
+      <input type="text" id="lex-search"
+             placeholder="Rechercher : WACC, BFR, goodwill, cap table, SYSCOHADA…"
+             oninput="lexRechercher(this.value)"
+             autocomplete="off" spellcheck="false">
+      <button class="lex-search-clear" id="lex-clear" onclick="lexClearSearch()" title="Effacer">✕</button>
+    </div>
+  </div>
+
+  <!-- CONTROLS -->
+  <div class="lex-controls">
+    <div class="lex-mode-toggle">
+      <button class="lex-mode-btn active" id="mode-debutant" onclick="lexSetMode('debutant')">
+        🟢 Débutant
+      </button>
+      <button class="lex-mode-btn" id="mode-expert" onclick="lexSetMode('expert')">
+        🔴 Expert
+      </button>
+    </div>
+    <div class="lex-results-count" id="lex-results-label">
+      Affichage : <strong id="lex-count-visible">20</strong> terme(s)
+    </div>
+  </div>
+
+  <!-- CATÉGORIES -->
+  <div class="lex-cats">
+    <button class="lex-cat-btn active" data-cat="TOUS"         onclick="lexFiltrerCat('TOUS',this)">Tous</button>
+    <button class="lex-cat-btn"        data-cat="VALORISATION" onclick="lexFiltrerCat('VALORISATION',this)">📊 Valorisation & DCF</button>
+    <button class="lex-cat-btn"        data-cat="WACC"         onclick="lexFiltrerCat('WACC',this)">⚖️ WACC & Capital</button>
+    <button class="lex-cat-btn"        data-cat="RATIOS"       onclick="lexFiltrerCat('RATIOS',this)">📐 Ratios financiers</button>
+    <button class="lex-cat-btn"        data-cat="OHADA"        onclick="lexFiltrerCat('OHADA',this)">🌍 OHADA & Comptabilité</button>
+    <button class="lex-cat-btn"        data-cat="PEVC"         onclick="lexFiltrerCat('PEVC',this)">💼 PE / VC & M&A</button>
+    <button class="lex-cat-btn"        data-cat="MARCHES"      onclick="lexFiltrerCat('MARCHES',this)">📈 Marchés & Instruments</button>
+    <button class="lex-cat-btn"        data-cat="DEVISES"      onclick="lexFiltrerCat('DEVISES',this)">💱 Devises & Pays</button>
+    <button class="lex-cat-btn"        data-cat="GESTION"      onclick="lexFiltrerCat('GESTION',this)">🏢 Gestion & Stratégie</button>
+  </div>
+
+  <!-- CONTAINER PRINCIPAL -->
+  <div id="lex-main-container"></div>
+
+</div>
+
+<script>
+// ============================================================
+// LEXIQUE FINANCIER OHADA — BASE DE DONNÉES ENRICHIE
+// Chaque terme : définition · formule · variables · exemple Afrique
+//               impact valorisation · pièges · usage plateforme
+//               termes liés · niveau · référence SYSCOHADA · quiz
+// ============================================================
+
+var LEX_MODE = 'debutant';
+var LEX_CAT  = 'TOUS';
+var LEX_QUERY = '';
+var LEX_EXPANDED = null;   // id du terme étendu
+var LEX_MODEL_DATA = null; // données modèle en cours (connexion plateforme)
+
+// ── CHARGEMENT DONNÉES MODÈLE EN COURS ────────────────────────
+(function() {
+  if (window._SESSION && window._codeEntrepriseActif) {
+    try {
+      google.script.run
+        .withSuccessHandler(function(r) {
+          if (r && r.ok) { LEX_MODEL_DATA = r; lexRendre(); }
+        })
+        .withFailureHandler(function() {})
+        .getSyntheseComplete(
+          window._SESSION.userId,
+          window._SESSION.token,
+          window._codeEntrepriseActif
+        );
+    } catch(e) {}
+  }
+})();
+
+// ============================================================
+// BASE DE DONNÉES — 20 TERMES CLÉS
+// ============================================================
+
+var LEXIQUE = [
+
+  // ────────────────────────────────────────────────────────
+  // VALORISATION & DCF
+  // ────────────────────────────────────────────────────────
+
+  {
+    id: 'dcf',
+    terme: 'Méthode DCF',
+    abrev: 'Discounted Cash-Flow · MÉV (Méthode d\'Évaluation par les flux) · Valorisation par actualisation',
+    cat: 'VALORISATION',
+    niveau: 'moyen',
+    resume: 'Valorisation intrinsèque fondée sur l\'actualisation des flux de trésorerie futurs. Méthode de référence en PE/VC africain.',
+    definition: 'La méthode DCF (Discounted Cash-Flow) valorise une entreprise en calculant la somme de tous ses flux de trésorerie futurs ramenés à leur valeur d\'aujourd\'hui via un taux d\'actualisation appelé WACC. Plus le risque est élevé, plus le taux est fort et plus la valeur est réduite.',
+    definition_expert: 'En pratique PE/VC, le DCF est le modèle de valorisation intrinsèque par excellence. Il requiert des projections sur 5 ans minimum, un WACC calibré au profil risque du pays et du secteur, et une valeur terminale représentant souvent 60 à 80% de la valeur totale. La normalisation préalable des données historiques est critique, particulièrement en zone OHADA où les états financiers mélangent souvent charges personnelles et professionnelles.',
+    formule: 'Valeur = Σ [FCF_t / (1 + WACC)^t] + VT / (1 + WACC)^n',
+    variables: [
+      { sym: 'FCF_t', desc: 'Free Cash-Flow de l\'année t' },
+      { sym: 'WACC',  desc: 'Coût Moyen Pondéré du Capital (taux d\'actualisation)' },
+      { sym: 'VT',    desc: 'Valeur Terminale (Gordon-Shapiro)' },
+      { sym: 'n',     desc: 'Horizon des projections (5 ans en général)' }
+    ],
+    impactValorisation: [
+      { dir: 'up',   txt: '↑ Croissance projetée → ↑ Valorisation' },
+      { dir: 'down', txt: '↑ WACC → ↓ Valorisation' },
+      { dir: 'down', txt: '↑ Risque pays → ↑ WACC → ↓ Valorisation' }
+    ],
+    contexteAfrique: 'Sur les marchés UEMOA, le DCF est la méthode privilégiée par les fonds PE (AfricInvest, Partech Africa, DPI) pour valoriser les PME non cotées. Un taux de croissance de 8-15% est crédible pour des secteurs comme la FinTech ou l\'agro-industrie. La valeur terminale est particulièrement sensible : sur un marché en croissance rapide, même 1 point de g change la valorisation de 10 à 20%.',
+    piege: 'Erreur fréquente : projeter des taux de croissance élevés (15-20%) sans les justifier par des données sectorielles. Dans une PME OHADA, toujours vérifier la normalisation des FCF historiques avant de lancer les projections.',
+    ohada: 'Le DCF est reconnu dans les lignes directrices d\'évaluation de l\'OHADA lors d\'opérations de fusion-acquisition soumises à l\'Acte Uniforme sur les Sociétés Commerciales (AUSC). Les commissaires aux apports utilisent fréquemment cette méthode.',
+    benchmarks: [
+      { zone: 'FinTech UEMOA — taux croissance', val: '10–18% / an' },
+      { zone: 'Agro-industrie UEMOA', val: '6–12% / an' },
+      { zone: 'Horizon projections standard', val: '5 ans' },
+      { zone: 'Part valeur terminale / VE', val: '60–80%' }
+    ],
+    usage: ['Étape 5 — Lancement calcul', 'Étape 6 — Résultats & Analyse', 'Module DCF'],
+    lies: ['wacc', 'fcf', 'valeur-terminale', 'normalisation'],
+    quiz: {
+      q: 'Une hausse du WACC de 2 points fait…',
+      opts: ['Augmenter la valorisation DCF', 'Diminuer la valorisation DCF', 'Aucun effet'],
+      correct: 1,
+      explication: 'Un WACC plus élevé actualise plus fortement les flux futurs, ce qui réduit la valeur présente et donc la valorisation DCF.'
+    }
+  },
+
+  {
+    id: 'fcf',
+    terme: 'Free Cash-Flow',
+    abrev: 'FCF · Flux de trésorerie disponible · Cash-flow libre · Unlevered Free Cash-Flow',
+    cat: 'VALORISATION',
+    niveau: 'moyen',
+    resume: 'Flux de trésorerie réellement disponible après exploitation et investissements. Indicateur clé du DCF.',
+    definition: 'Le Free Cash-Flow est la trésorerie effectivement générée par l\'activité après avoir financé les investissements nécessaires (CAPEX) et le besoin en fonds de roulement. C\'est la richesse distribuable aux actionnaires et aux créanciers.',
+    definition_expert: 'En valorisation DCF, le FCF utilisé est le "FCF non endetté" (Unlevered FCF), indépendant de la structure financière. Il est calculé à partir de l\'EBITDA normalisé pour éviter les biais comptables fréquents dans les PME OHADA (charges personnelles, loyers intra-groupe). La différence entre FCF comptable et FCF normalisé peut atteindre 20 à 40% dans les PME informelles d\'Afrique de l\'Ouest.',
+    formule: 'FCF = EBITDA - Impôts sur EBIT - ΔBFR - CAPEX',
+    variables: [
+      { sym: 'EBITDA', desc: 'Résultat avant intérêts, impôts, dotations' },
+      { sym: 'ΔBFR',   desc: 'Variation du Besoin en Fonds de Roulement' },
+      { sym: 'CAPEX',  desc: 'Dépenses d\'investissement' },
+      { sym: 'IS/EBIT',desc: 'Impôt théorique sur le résultat d\'exploitation' }
+    ],
+    impactValorisation: [
+      { dir: 'up',   txt: '↑ FCF → ↑ Valorisation DCF directement' },
+      { dir: 'down', txt: '↑ CAPEX → ↓ FCF → ↓ Valorisation' },
+      { dir: 'down', txt: '↑ BFR → ↓ FCF (piège des PME africaines)' }
+    ],
+    contexteAfrique: 'En zone UEMOA, les BFR élevés dus aux retards de paiement des clients publics (État, collectivités) pèsent lourdement sur les FCF réels. Une entreprise B2G (Business to Government) peut avoir un EBITDA positif mais un FCF négatif sur 2-3 ans uniquement à cause des délais de recouvrement.',
+    piege: 'Ne jamais confondre EBITDA et FCF. Un EBITDA de 200M XOF peut produire un FCF de seulement 80M si le BFR explose ou si les CAPEX sont élevés. Toujours construire le FCF depuis l\'EBITDA, jamais depuis le résultat net.',
+    ohada: 'En SYSCOHADA-révisé, le FCF correspond aux flux de trésorerie opérationnels du Tableau des Flux de Trésorerie (TFT), après déduction des CAPEX inscrits en classe 2 (Immobilisations).',
+    benchmarks: [
+      { zone: 'FCF / CA — FinTech UEMOA',        val: '12–18%' },
+      { zone: 'FCF / CA — Commerce distribution', val: '3–7%' },
+      { zone: 'FCF / CA — BTP Afrique',           val: '2–5%' },
+      { zone: 'CAPEX / CA — secteur léger',        val: '1–3%' }
+    ],
+    usage: ['Étape 4 — Validation & Complétion', 'Étape 5 — Lancement calcul', 'Module DCF'],
+    lies: ['dcf', 'ebitda', 'bfr', 'capex'],
+    quiz: {
+      q: 'Une PME a EBITDA=200M, ΔBFR=+40M, CAPEX=30M, IS/EBIT=24M. Son FCF est…',
+      opts: ['106 M XOF', '200 M XOF', '170 M XOF'],
+      correct: 0,
+      explication: 'FCF = 200 - 24 - 40 - 30 = 106 M XOF. La hausse du BFR consomme de la trésorerie.'
+    }
+  },
+
+  {
+    id: 'valeur-terminale',
+    terme: 'Valeur Terminale',
+    abrev: 'VT · TV · Valeur résiduelle · Terminal Value · Gordon-Shapiro · Valeur à l\'horizon',
+    cat: 'VALORISATION',
+    niveau: 'avance',
+    resume: 'Valeur de l\'entreprise au-delà de l\'horizon des projections. Représente souvent 60-80% de la valorisation totale DCF.',
+    definition: 'La valeur terminale représente la valeur de l\'ensemble des flux générés après l\'horizon explicite des projections (5 ans), en supposant une croissance perpétuelle à taux constant g. C\'est le poste le plus sensible d\'un DCF.',
+    definition_expert: 'La formule de Gordon-Shapiro est quasi-universelle en PE/VC : VT = FCF_5 × (1+g) / (WACC - g). Tout écart de 0,5 point sur g peut modifier la valeur terminale de 10 à 15%. En Afrique, le choix du taux g est particulièrement délicat : les marchés émergents ont des taux de croissance nominaux plus élevés, mais la volatilité macroéconomique plaide pour la prudence. Un g entre 2,5% et 4% est généralement défendable en zone UEMOA.',
+    formule: 'VT = FCF_n × (1 + g) / (WACC − g)\nVT actualisée = VT / (1 + WACC)^n',
+    variables: [
+      { sym: 'FCF_n', desc: 'FCF de la dernière année projetée' },
+      { sym: 'g',     desc: 'Taux de croissance perpétuel (g < WACC obligatoire)' },
+      { sym: 'WACC',  desc: 'Coût Moyen Pondéré du Capital' },
+      { sym: 'n',     desc: 'Nombre d\'années de projection (5 en général)' }
+    ],
+    impactValorisation: [
+      { dir: 'up',   txt: '↑ g → ↑↑↑ Valeur terminale (effet non linéaire)' },
+      { dir: 'down', txt: '↑ WACC → ↓ Valeur terminale' },
+      { dir: 'neutral', txt: 'g = 3% vs 4% → écart valeur de 15 à 25%' }
+    ],
+    contexteAfrique: 'MIAÂ·PEV utilise g = 3% par défaut pour la zone UEMOA. Ce taux est cohérent avec la croissance nominale à long terme attendue dans la région (inflation BCEAO cible ~2%, croissance réelle ~3%). Un g > 5% dans un DCF OHADA est quasi-systématiquement un signe de sur-optimisme.',
+    piege: 'g doit TOUJOURS être strictement inférieur au WACC. Si g ≥ WACC, la formule donne une valeur infinie ou négative. Dans les pays à forte croissance (côte d\'Ivoire, Sénégal), la tentation est de mettre g à 7-8%. C\'est une erreur fatale.',
+    ohada: 'La valeur terminale est admise dans les évaluations OHADA mais les commissaires aux apports exigent une justification explicite du taux g retenu et une analyse de sensibilité obligatoire.',
+    benchmarks: [
+      { zone: 'g standard zone UEMOA',    val: '2.5–4%' },
+      { zone: 'g Nigeria / Kenya',         val: '4–6%' },
+      { zone: 'Part VT dans VE totale',    val: '60–80%' },
+      { zone: 'WACC min zone UEMOA',       val: '11–13%' }
+    ],
+    usage: ['Étape 5 — Lancement calcul', 'Module DCF', 'Étape 6 — Résultats & Analyse'],
+    lies: ['dcf', 'wacc', 'fcf'],
+    quiz: {
+      q: 'Si WACC = 13% et FCF_5 = 140M, quelle valeur terminale avec g = 3%?',
+      opts: ['~1 442 M XOF', '~2 100 M XOF', '~700 M XOF'],
+      correct: 0,
+      explication: 'VT = 140 × 1,03 / (0,13 - 0,03) = 144,2 / 0,10 = 1 442 M XOF.'
+    }
+  },
+
+  {
+    id: 'ebitda',
+    terme: 'EBITDA',
+    abrev: 'EBE · Excédent Brut d\'Exploitation · EBITDA normalisé · Operating Cash Earnings · Résultat opérationnel brut',
+    cat: 'VALORISATION',
+    niveau: 'debutant',
+    resume: 'Résultat d\'exploitation avant amortissements. Indicateur de performance opérationnelle pure, indépendant des politiques comptables.',
+    definition: 'L\'EBITDA mesure la richesse générée par l\'exploitation courante de l\'entreprise, avant toute décision de financement (intérêts), de politique d\'investissement (amortissements) et de fiscalité. C\'est l\'indicateur de comparaison sectorielle universel.',
+    definition_expert: 'En PE/VC africain, l\'EBITDA normalisé est le point de départ de toute valorisation. La normalisation consiste à retraiter : (1) les rémunérations non-market des dirigeants-actionnaires, (2) les charges personnelles incluses dans les comptes, (3) les loyers intra-groupe à prix non-arm\'s-length, (4) les éléments non-récurrents. En zone OHADA PME, ce retraitement peut majorer l\'EBITDA de 15 à 30%.',
+    formule: 'EBITDA = CA − Charges d\'exploitation − Charges de personnel\n(hors amortissements, hors charges financières)',
+    variables: [
+      { sym: 'CA',  desc: 'Chiffre d\'affaires hors taxes' },
+      { sym: 'SYSCOHADA', desc: 'Correspond à l\'EBE (Excédent Brut d\'Exploitation)' }
+    ],
+    impactValorisation: [
+      { dir: 'up',   txt: '↑ EBITDA normalisé → ↑ Multiple EBITDA → ↑ VE' },
+      { dir: 'up',   txt: 'EBITDA stable = visibilité = prime de valorisation' },
+      { dir: 'down', txt: 'EBITDA volatile = risque = décote investisseur' }
+    ],
+    contexteAfrique: 'Les multiples EV/EBITDA observés en zone UEMOA varient de 5x à 10x selon le secteur et la taille. FinTech early-stage peut atteindre 12-15x. Commerce distribution autour de 5-7x. Les fonds PE appliquent systématiquement une décote illiquidité de 15 à 25% vs les multiples cotés internationaux.',
+    piege: 'L\'EBITDA ne reflète pas les besoins en CAPEX. Une entreprise industrielle avec EBITDA=300M et CAPEX=200M/an génère beaucoup moins de valeur qu\'une FinTech avec EBITDA=200M et CAPEX=10M. Toujours regarder EBITDA - CAPEX = EBITDA-CAPEX.',
+    ohada: 'L\'EBITDA est l\'EBE dans la nomenclature SYSCOHADA. Il apparaît dans l\'Annexe aux états financiers. Le tableau des emplois et ressources (TAFIRE) détaille sa formation.',
+    benchmarks: [
+      { zone: 'Marge EBITDA FinTech UEMOA', val: '20–35%' },
+      { zone: 'Marge EBITDA Agro-industrie', val: '12–22%' },
+      { zone: 'Marge EBITDA Commerce',       val: '5–12%' },
+      { zone: 'Multiple EV/EBITDA PME OHADA',val: '5–10x' }
+    ],
+    usage: ['Étape 4 — Validation & Complétion', 'Étape 5 — Lancement calcul', 'Module Multiples'],
+    lies: ['fcf', 'normalisation', 'score-fiabilite'],
+    quiz: {
+      q: 'EBITDA = 250M XOF, Multiple sectoriel = 7x. Valeur d\'entreprise estimée?',
+      opts: ['1 750 M XOF', '250 M XOF', '357 M XOF'],
+      correct: 0,
+      explication: 'VE = EBITDA × Multiple = 250 × 7 = 1 750 M XOF. C\'est la valorisation par multiple EBITDA.'
+    }
+  },
+
+  {
+    id: 'normalisation',
+    terme: 'Normalisation des données',
+    abrev: 'Retraitement financier',
+    cat: 'VALORISATION',
+    niveau: 'avance',
+    resume: 'Ajustement des comptes historiques pour refléter la performance économique réelle, en éliminant les éléments non récurrents et les distorsions OHADA.',
+    definition: 'La normalisation consiste à retraiter les états financiers historiques pour obtenir une image fidèle de la performance économique récurrente de l\'entreprise, avant de lancer un DCF ou un calcul de multiples.',
+    definition_expert: 'En zone OHADA PME, la normalisation est quasi-systématiquement nécessaire. Les principales distorsions à corriger : (1) Rémunération dirigeant-associé non-market (souvent trop basse pour optimiser les dividendes, ou trop haute), (2) Charges personnelles incluses : véhicules, logement, voyages, (3) Loyers intra-groupe à des prix différents du marché, (4) Provisions fiscales discrétionnaires, (5) Charges non-récurrentes : litiges exceptionnels, pertes sur actifs.',
+    formule: 'EBITDA normalisé = EBITDA comptable ± Retraitements\nRetraitement rémunération = Salaire marché − Salaire réel',
+    variables: [
+      { sym: 'Retraitement (+)', desc: 'Charges excessives à réintégrer (hausse EBITDA)' },
+      { sym: 'Retraitement (−)', desc: 'Sous-estimation de charges à corriger (baisse EBITDA)' }
+    ],
+    impactValorisation: [
+      { dir: 'up',   txt: 'Normalisation bien faite → EBITDA normalisé crédible → prix juste' },
+      { dir: 'down', txt: 'Mauvaise normalisation → valorisation faussée → litiges' }
+    ],
+    contexteAfrique: 'Dans 70% des PME UEMOA analysées par les fonds PE, la normalisation majore l\'EBITDA de 15 à 30%. C\'est l\'étape la plus chronophage de la due diligence financière. MIA·PEV automatise la détection des incohérences via le score de fiabilité.',
+    piege: 'Attention à la double normalisation : ne pas retraiter deux fois le même élément. Et ne jamais normaliser la fiscalité sans normaliser d\'abord les charges qui l\'impactent.',
+    ohada: 'Aucun texte OHADA n\'impose formellement la normalisation, mais la Cour Commune de Justice et d\'Arbitrage (CCJA) exige des évaluations basées sur la performance économique réelle dans les contentieux d\'actionnaires.',
+    benchmarks: [
+      { zone: 'Impact normalisation PME UEMOA', val: '+15 à +30% EBITDA' },
+      { zone: 'Durée retraitement standard',    val: '3–10 jours' }
+    ],
+    usage: ['Étape 3 — Extraction & Parsing', 'Étape 4 — Validation & Complétion', 'Score de fiabilité'],
+    lies: ['ebitda', 'score-fiabilite', 'dcf'],
+    quiz: {
+      q: 'EBITDA comptable = 180M, charges personnelles dirigeant = 20M, salaire marché = 12M. EBITDA normalisé?',
+      opts: ['188 M XOF', '200 M XOF', '160 M XOF'],
+      correct: 0,
+      explication: 'Retraitement = +20M (réintégrer les charges perso) − 12M (salaire marché à réintégrer). Net = +8M. EBITDA normalisé = 180 + 8 = 188M.'
+    }
+  },
+
+  // ────────────────────────────────────────────────────────
+  // WACC & COÛT DU CAPITAL
+  // ────────────────────────────────────────────────────────
+
+  {
+    id: 'wacc',
+    terme: 'WACC',
+    abrev: 'WACC · CMPC · Coût Moyen Pondéré du Capital · Taux d\'actualisation · Hurdle Rate opérationnel',
+    cat: 'WACC',
+    niveau: 'avance',
+    resume: 'Taux d\'actualisation représentant le coût global du financement. Cœur du modèle DCF de MIA·PEV.',
+    definition: 'Le WACC est le taux de rendement minimum que l\'entreprise doit générer pour satisfaire l\'ensemble de ses apporteurs de capitaux (actionnaires et créanciers). C\'est le taux d\'actualisation utilisé dans le DCF.',
+    definition_expert: 'En PE/VC africain, le WACC intègre systématiquement une prime de risque pays (Rp) qui peut représenter 2 à 6 points supplémentaires par rapport aux marchés développés. Sur la zone UEMOA, un WACC de 12 à 18% est courant selon le secteur, la maturité et le pays. Le calibrage précis du WACC est l\'exercice le plus sensible de la valorisation.',
+    formule: 'WACC = Ke × (E/V) + Kd × (1 − t) × (D/V)\nKe = Rf + β × Rm + Rp',
+    variables: [
+      { sym: 'Ke',   desc: 'Coût des fonds propres (CAPM + prime risque pays)' },
+      { sym: 'Kd',   desc: 'Coût de la dette brut' },
+      { sym: 't',    desc: 'Taux d\'imposition sur les sociétés' },
+      { sym: 'E/V',  desc: 'Part des fonds propres dans le financement total' },
+      { sym: 'D/V',  desc: 'Part de la dette dans le financement total' },
+      { sym: 'Rf',   desc: 'Taux sans risque (OAT UEMOA 10 ans)' },
+      { sym: 'β',    desc: 'Bêta sectoriel (sensibilité au marché)' },
+      { sym: 'Rm',   desc: 'Prime de risque marché UEMOA' },
+      { sym: 'Rp',   desc: 'Prime de risque pays spécifique' }
+    ],
+    impactValorisation: [
+      { dir: 'down', txt: '↑ WACC de 1pt → ↓ Valorisation DCF de ~8–12%' },
+      { dir: 'down', txt: '↑ Risque pays → ↑ Rp → ↑ WACC → ↓ VE' },
+      { dir: 'up',   txt: '↑ E/V (moins de dette) → ↑ WACC légèrement' }
+    ],
+    contexteAfrique: 'Référence FICT-001 (PaySwift SARL, Bénin) : Rf=5,5%, Rm=6,5%, β=1,25, Rp=2,5% → Ke=16,13%. Kd_net=6,30%. Structure E/V=70%, D/V=30% → WACC=13,18%. Ce benchmark est intégré dans MIA·PEV pour validation du moteur de calcul.',
+    piege: 'Utiliser le coût de dette AVANT impôt est l\'erreur classique des juniors. Toujours appliquer Kd × (1−t). Avec IS Bénin 30% et Kd=9%, le Kd net est 6,30%, pas 9%.',
+    ohada: 'Taux IS zones OHADA : Bénin 30%, Sénégal 30%, Côte d\'Ivoire 25%, Cameroun 33%, Togo 27%. Ces taux impactent directement le Kd net dans le WACC.',
+    benchmarks: [
+      { zone: 'WACC FinTech Bénin / Sénégal', val: '12–16%' },
+      { zone: 'WACC Agro-industrie UEMOA',    val: '11–15%' },
+      { zone: 'WACC Commerce distribution',   val: '13–18%' },
+      { zone: 'Prime risque pays UEMOA moy.', val: '2–3.5%' }
+    ],
+    usage: ['Étape 4 — Validation & Complétion (hypothèses)', 'Étape 5 — Lancement calcul', 'Étape 6 — Résultats & Analyse'],
+    lies: ['beta', 'prime-risque-pays', 'dcf', 'valeur-terminale', 'ke'],
+    modelKeys: ['wacc', 'ke', 'kd'],
+    quiz: {
+      q: 'WACC = Ke × 70% + Kd_net × 30%. Ke=16%, Kd_net=6,3%. WACC = ?',
+      opts: ['13,09%', '16%', '11,2%'],
+      correct: 0,
+      explication: 'WACC = 16% × 0,70 + 6,30% × 0,30 = 11,20% + 1,89% = 13,09%. Très proche de 13,18% (arrondi).'
+    }
+  },
+
+  {
+    id: 'beta',
+    terme: 'Bêta (β)',
+    abrev: 'Beta · β · Coefficient de sensibilité · Risque systématique · Risque non diversifiable',
+    cat: 'WACC',
+    niveau: 'avance',
+    resume: 'Mesure de la sensibilité d\'un actif aux variations du marché. Composante clé du CAPM pour calculer Ke.',
+    definition: 'Le bêta mesure la corrélation et l\'amplitude des variations du rendement d\'une action par rapport au marché global. β=1 signifie que l\'actif suit le marché. β>1 : plus volatil. β<1 : moins volatil.',
+    definition_expert: 'En zone OHADA où les marchés sont peu liquides et les données boursières rares, le bêta est estimé par analogie avec des entreprises comparables cotées sur des marchés émergents similaires (MSCI EM) ou par régression sur la BRVM pour les rares entreprises cotées. Le bêta est ensuite "déleviéré" puis "relevieré" selon la structure de capital cible de l\'entreprise évaluée. Cette manipulation est critique et souvent oubliée.',
+    formule: 'Ke = Rf + β × Rm + Rp\nβ_levier = β_délevier × [1 + (1−t) × D/E]',
+    variables: [
+      { sym: 'β=0',  desc: 'Actif sans risque (OAT)' },
+      { sym: 'β=1',  desc: 'Actif aussi risqué que le marché' },
+      { sym: 'β>1',  desc: 'Actif plus risqué : FinTech, startups' },
+      { sym: 'β<1',  desc: 'Actif moins risqué : utilities, agroalimentaire stable' }
+    ],
+    impactValorisation: [
+      { dir: 'down', txt: '↑ β → ↑ Ke → ↑ WACC → ↓ Valorisation' },
+      { dir: 'up',   txt: '↓ β (activité stable) → ↓ WACC → ↑ Valorisation' }
+    ],
+    contexteAfrique: 'Bêtas sectoriels estimatifs zone Afrique subsaharienne : FinTech 1,20–1,40 · Agro-industrie 0,85–1,10 · Logistique 0,90–1,15 · Santé 0,80–1,05 · Commerce 0,95–1,20 · BTP 1,10–1,35. MIA·PEV utilise β=1,25 comme référence FinTech (benchmark FICT-001).',
+    piege: 'Ne jamais utiliser le bêta "leviéré" d\'une entreprise comparable directement. Il faut d\'abord le délevierér (retirer l\'effet de la dette) puis le relevierér selon la structure cible de l\'entreprise évaluée. Oublier cette étape biaise Ke de 2 à 4 points.',
+    ohada: 'En l\'absence de BRVM liquide, les praticiens OHADA utilisent généralement les bêtas publiés par Damodaran (NYU Stern) pour les marchés émergents avec ajustement local.',
+    benchmarks: [
+      { zone: 'FinTech Afrique',        val: 'β = 1.20–1.40' },
+      { zone: 'Agro-industrie',         val: 'β = 0.85–1.10' },
+      { zone: 'Santé',                  val: 'β = 0.80–1.05' },
+      { zone: 'BTP / Construction',     val: 'β = 1.10–1.35' }
+    ],
+    usage: ['Étape 4 — Validation & Complétion (hypothèses)', 'Module WACC'],
+    lies: ['wacc', 'ke', 'prime-risque-pays'],
+    quiz: {
+      q: 'β=1,25, Rf=5,5%, Rm=6,5%, Rp=2,5%. Quel est Ke?',
+      opts: ['16,13%', '14,5%', '8,0%'],
+      correct: 0,
+      explication: 'Ke = 5,5% + 1,25 × 6,5% + 2,5% = 5,5% + 8,125% + 2,5% = 16,125% ≈ 16,13%.'
+    }
+  },
+
+  {
+    id: 'ke',
+    terme: 'Coût des fonds propres',
+    abrev: 'Ke · CoE · Cost of Equity · Rendement exigé actionnaires · Coût des capitaux propres · CAPM+Rp',
+    cat: 'WACC',
+    niveau: 'avance',
+    resume: 'Rendement exigé par les actionnaires. Calculé via CAPM + prime risque pays pour la zone OHADA.',
+    definition: 'Le Ke est le taux de rendement minimum qu\'un investisseur en fonds propres exige pour compenser le risque pris. Plus le risque est élevé, plus le Ke est élevé et plus la valorisation est réduite.',
+    definition_expert: 'En zone OHADA, le CAPM classique est augmenté d\'une prime de risque pays (Rp) car les marchés africains ne sont pas intégrés aux marchés développés. Certains praticiens ajoutent aussi une prime de taille (small-cap premium) pour les PME. Le Ke en zone UEMOA varie typiquement entre 14% et 22% selon le secteur, le pays et la maturité de l\'entreprise.',
+    formule: 'Ke = Rf + β × Rm + Rp',
+    variables: [
+      { sym: 'Rf', desc: 'Taux sans risque OAT UEMOA 10 ans (~5,5%)' },
+      { sym: 'β',  desc: 'Bêta sectoriel' },
+      { sym: 'Rm', desc: 'Prime de risque marché UEMOA (~6,5%)' },
+      { sym: 'Rp', desc: 'Prime de risque pays (Bénin ~2,5%)' }
+    ],
+    impactValorisation: [
+      { dir: 'down', txt: '↑ Ke → ↑ WACC → ↓ Valorisation DCF' },
+      { dir: 'up',   txt: '↓ Rp (amélioration gouvernance pays) → ↓ Ke' }
+    ],
+    contexteAfrique: 'Bénin 2024 : Ke référence = 16,13% (FICT-001). Côte d\'Ivoire : ~15% (Rp plus faible). Nigeria : ~20–25% (risque NGN + instabilité). Kenya : ~17–19%.',
+    piege: 'Ne pas confondre Rm (prime de risque marché = rendement excédentaire attendu du marché) et le rendement total du marché. Rm est la différence entre rendement marché et Rf, pas le rendement brut.',
+    ohada: 'Le Ke est le taux de rendement implicitement utilisé dans les calculs d\'évaluation lors des assemblées générales extraordinaires (fusion, apport) soumis aux commissaires aux apports (AUSC art. 312 et suivants).',
+    benchmarks: [
+      { zone: 'Ke FinTech Bénin',      val: '15–18%' },
+      { zone: 'Ke Logistique Sénégal', val: '14–17%' },
+      { zone: 'Ke Santé CIV',          val: '13–16%' },
+      { zone: 'Ke Commerce Nigeria',   val: '20–28%' }
+    ],
+    usage: ['Étape 4 — Validation & Complétion (hypothèses)', 'Module WACC'],
+    lies: ['wacc', 'beta', 'prime-risque-pays'],
+    quiz: null
+  },
+
+  {
+    id: 'prime-risque-pays',
+    terme: 'Prime de risque pays',
+    abrev: 'Rp · CRP · Country Risk Premium · Spread souverain · Prime OHADA · Damodaran CRP',
+    cat: 'WACC',
+    niveau: 'moyen',
+    resume: 'Supplément de rendement exigé pour compenser les risques spécifiques d\'un pays africain : instabilité, change, transfert de capitaux.',
+    definition: 'La prime de risque pays mesure le risque additionnel qu\'un investisseur prend en choisissant d\'investir dans un pays émergent par rapport à un marché développé. Elle est ajoutée au CAPM pour obtenir un Ke adapté à la réalité africaine.',
+    definition_expert: 'La méthodologie la plus répandue (Damodaran) calcule le CRP comme le spread souverain multiplié par le ratio de volatilité des marchés actions sur les obligations. En pratique OHADA, les praticiens utilisent des fourchettes calibrées sur les notations souveraines et les données de la Banque Mondiale (indicateurs de gouvernance). Le CRP varie entre 1,5% (pays notés Investment Grade) et 6%+ (pays sans notation ou en crise).',
+    formule: 'Rp = Spread souverain × (σ_actions / σ_obligations)\nWACC_OHADA = WACC_base + Rp',
+    variables: [
+      { sym: 'Spread souv.', desc: 'Différentiel de taux entre obligation pays et OAT France' },
+      { sym: 'σ_actions',    desc: 'Volatilité des marchés actions locaux' }
+    ],
+    impactValorisation: [
+      { dir: 'down', txt: '↑ Instabilité politique → ↑ Rp → ↑ WACC → ↓ VE' },
+      { dir: 'up',   txt: 'Amélioration rating pays → ↓ Rp → ↑ Valorisations' }
+    ],
+    contexteAfrique: 'Primes risque pays estimatives 2024 : Côte d\'Ivoire ~2,0% · Sénégal ~2,2% · Bénin ~2,5% · Ghana ~4,0% · Nigeria ~5,5% · Éthiopie ~5,0%. Source : Damodaran + Banque Mondiale. MIA·PEV intègre ces primes comme paramètres configurables par l\'administrateur.',
+    piege: 'Ne pas additionner deux fois la prime de risque pays. Si elle est dans le taux sans risque de référence choisi, ne pas la rajouter dans Ke. Vérifier la cohérence de la base de départ (Rf).',
+    ohada: 'La prime de risque pays est un paramètre clé pour les investissements dans la zone, pris en compte par les DFI (IFC, Proparco, AFD) dans leurs modèles de valorisation.',
+    benchmarks: [
+      { zone: 'Côte d\'Ivoire (Ba3)', val: 'Rp ~2,0%' },
+      { zone: 'Sénégal (Ba3)',        val: 'Rp ~2,2%' },
+      { zone: 'Bénin (B1)',           val: 'Rp ~2,5%' },
+      { zone: 'Nigeria (B3)',         val: 'Rp ~5,0–6,0%' }
+    ],
+    usage: ['Étape 4 — Validation & Complétion (hypothèses)', 'Module WACC', 'Référentiels Admin'],
+    lies: ['wacc', 'ke', 'beta'],
+    quiz: {
+      q: 'Rp Bénin passe de 2,5% à 3,5%. Impact sur le Ke?',
+      opts: ['+1 point (Ke augmente)', 'Aucun impact', '−1 point (Ke diminue)'],
+      correct: 0,
+      explication: 'Ke = Rf + β × Rm + Rp. Si Rp augmente de 1pt, Ke augmente de 1pt, ce qui hausse le WACC et diminue la valorisation.'
+    }
+  },
+
+  // ────────────────────────────────────────────────────────
+  // RATIOS FINANCIERS
+  // ────────────────────────────────────────────────────────
+
+  {
+    id: 'bfr',
+    terme: 'Besoin en Fonds de Roulement',
+    abrev: 'BFR · Working Capital · Fonds de roulement d\'exploitation · Besoin de financement du cycle · NWC',
+    cat: 'RATIOS',
+    niveau: 'moyen',
+    resume: 'Besoin de financement généré par le décalage entre encaissements et décaissements liés à l\'exploitation. Critique dans les PME africaines.',
+    definition: 'Le BFR représente le montant que l\'entreprise doit financer pour assurer la continuité de son cycle d\'exploitation entre le moment où elle paie ses fournisseurs/salaires et celui où elle encaisse ses clients.',
+    definition_expert: 'En zone OHADA, le BFR est souvent sous-estimé car les délais de paiement réels dépassent largement les délais contractuels. Une entreprise B2G peut avoir des créances clients qui représentent 4 à 8 mois de CA. Le suivi du BFR en jours de CA est l\'indicateur de trésorerie le plus utilisé par les banques UEMOA pour l\'octroi de crédits de fonctionnement.',
+    formule: 'BFR = Stocks + Créances clients − Dettes fournisseurs − Dettes fiscales & sociales\nBFR (jours) = BFR / (CA / 365)',
+    variables: [
+      { sym: 'BFR > 0', desc: 'Besoin de financement : l\'entreprise avance de l\'argent' },
+      { sym: 'BFR < 0', desc: 'Ressource (GD Commerce, distribution) : fournisseurs financent' }
+    ],
+    impactValorisation: [
+      { dir: 'down', txt: '↑ BFR → ↓ FCF → ↓ Valorisation DCF' },
+      { dir: 'up',   txt: 'BFR négatif (ex: grande distribution) → ↑ FCF' }
+    ],
+    contexteAfrique: 'Délais de paiement typiques zone UEMOA : secteur privé B2B ~60-90 jours · secteur public B2G ~6-18 mois. Les créances sur l\'État sont souvent les premières causes de défaillance des PME OHADA rentables.',
+    piege: 'Une entreprise peut avoir EBITDA positif et faire faillite si son BFR explose. C\'est le paradoxe de la croissance : croître trop vite sans financer le BFR supplémentaire = trap à trésorerie.',
+    ohada: 'Le BFR se lit dans le bilan SYSCOHADA à travers les postes : Stocks (classe 3), Créances clients (411), Dettes fournisseurs (401), Dettes fiscales et sociales (44, 42).',
+    benchmarks: [
+      { zone: 'BFR / CA — PME services UEMOA', val: '15–30%' },
+      { zone: 'BFR / CA — Commerce',           val: '5–15%' },
+      { zone: 'BFR / CA — BTP (B2G)',          val: '25–50%' },
+      { zone: 'Délai paiement État OHADA',      val: '6–18 mois' }
+    ],
+    usage: ['Étape 2 — Import documents', 'Étape 4 — Validation & Complétion', 'Module FCF'],
+    lies: ['fcf', 'ebitda', 'score-fiabilite'],
+    quiz: {
+      q: 'BFR augmente de 20M XOF cette année. Impact sur le FCF?',
+      opts: ['FCF diminue de 20M', 'FCF augmente de 20M', 'Aucun impact'],
+      correct: 0,
+      explication: 'ΔBFR positif = besoin de financement supplémentaire = sortie de trésorerie = FCF diminue de 20M.'
+    }
+  },
+
+  {
+    id: 'score-fiabilite',
+    terme: 'Score de fiabilité',
+    abrev: 'Qualité des données — Indicateur MIA·PEV',
+    cat: 'RATIOS',
+    niveau: 'debutant',
+    resume: 'Indicateur 0-100 mesurant la qualité des données financières avant le calcul. Seuil minimum : 60/100 pour lancer la valorisation.',
+    definition: 'Le score de fiabilité évalue la complétude, la cohérence et la pertinence des données saisies dans MIA·PEV. Il bloque le lancement du calcul si la qualité est insuffisante pour produire une valorisation crédible.',
+    definition_expert: 'Le score est calculé à partir de 4 critères pondérés : (1) Nombre d\'années de données — 30 points (minimum 3 ans requis), (2) Cohérence et croissance du CA — 20 points, (3) EBITDA positif sur la dernière année — 20 points, (4) Hypothèses WACC complètes — 30 points. Un score < 60 indique des données insuffisantes pour une valorisation fiable. Entre 60 et 80 : valorisation possible avec réserves. Au-delà de 80 : données fiables.',
+    formule: 'Score = f(nb_années, cohérence_CA, EBITDA_positif, hypothèses_complètes)\nBloquant si Score < 60',
+    variables: [
+      { sym: 'Score 80–100', desc: '🟢 Données fiables — valorisation crédible' },
+      { sym: 'Score 60–79',  desc: '🟡 Données acceptables — réserves à mentionner' },
+      { sym: 'Score < 60',   desc: '🔴 Données insuffisantes — calcul bloqué' }
+    ],
+    impactValorisation: [
+      { dir: 'up',   txt: 'Score élevé → crédibilité auprès des investisseurs' },
+      { dir: 'down', txt: 'Score faible → décote investisseur ou refus d\'investissement' }
+    ],
+    contexteAfrique: 'En pratique PE africain, la qualité des données est le premier critère d\'élimination lors d\'une due diligence. 40% des dossiers PE reçus en zone OHADA sont rejetés à l\'étape préliminaire pour données financières insuffisantes ou incohérentes.',
+    piege: 'Un score élevé ne garantit pas que les données sont exactes — seulement qu\'elles sont complètes et cohérentes entre elles. La vérification de l\'exactitude reste la responsabilité de l\'analyste.',
+    ohada: 'MIA·PEV utilise le score pour orienter la normalisation SYSCOHADA. Un score faible déclenche automatiquement l\'identification des données incomplètes dans la feuille DONNEES_INCOMPLETES.',
+    benchmarks: [
+      { zone: 'Seuil minimum calcul', val: '60 / 100' },
+      { zone: 'Seuil rapport fiable', val: '75 / 100' },
+      { zone: 'Score FICT-001 (test)', val: '78 / 100' }
+    ],
+    usage: ['Étape 3 — Extraction & Parsing', 'Étape 5 — Lancement calcul', 'Tableau de bord'],
+    lies: ['normalisation', 'dcf', 'ebitda'],
+    quiz: null
+  },
+
+  // ────────────────────────────────────────────────────────
+  // OHADA & COMPTABILITÉ
+  // ────────────────────────────────────────────────────────
+
+  {
+    id: 'syscohada',
+    terme: 'SYSCOHADA',
+    abrev: 'SYSCOHADA · Système Comptable OHADA · SYSCOA révisé · Plan comptable OHADA · AUDCIF 2017',
+    cat: 'OHADA',
+    niveau: 'debutant',
+    resume: 'Référentiel comptable obligatoire dans les 17 États membres de l\'OHADA. Révisé en 2017 pour intégrer les principes IFRS.',
+    definition: 'Le SYSCOHADA est le plan comptable général de la zone OHADA, obligatoire pour toutes les entreprises des 17 États membres. Il structure les états financiers selon des normes harmonisées permettant la comparaison entre pays de la zone.',
+    definition_expert: 'La révision de 2017 a introduit des concepts proches des IFRS : comptabilisation de la juste valeur pour certains actifs, dépréciation d\'actifs (IAS 36), contrats de location selon IFRS 16 simplifié, et consolidation des comptes. Les grandes entreprises OHADA (CA > 1 Md XOF) sont tenues de produire des états financiers consolidés. Les PME restent sur le régime normal ou réduit du SYSCOHADA.',
+    formule: 'États financiers SYSCOHADA :\n1. Bilan (Actif / Passif)\n2. Compte de Résultat\n3. TAFIRE (Tableau des Flux)\n4. Notes Annexes',
+    variables: [
+      { sym: 'Classe 1', desc: 'Ressources durables (capitaux propres, dettes LT)' },
+      { sym: 'Classe 2', desc: 'Immobilisations (actifs fixes)' },
+      { sym: 'Classe 3', desc: 'Stocks' },
+      { sym: 'Classe 4', desc: 'Tiers (clients, fournisseurs, État)' },
+      { sym: 'Classe 5', desc: 'Trésorerie' },
+      { sym: 'Classe 6', desc: 'Charges d\'exploitation' },
+      { sym: 'Classe 7', desc: 'Produits d\'exploitation (CA)' }
+    ],
+    impactValorisation: [
+      { dir: 'neutral', txt: 'La qualité des états SYSCOHADA détermine la fiabilité du DCF' },
+      { dir: 'up',      txt: 'États certifiés par CAC → prime de crédibilité PE' }
+    ],
+    contexteAfrique: 'En pratique, de nombreuses PME OHADA n\'ont pas de commissaire aux comptes (CAC) obligatoire en dessous de certains seuils. Cette absence de certification est un frein majeur à l\'investissement PE et oblige à des due diligences approfondies.',
+    piege: 'Les états SYSCOHADA peuvent différer significativement des états IFRS en termes de présentation et d\'évaluation d\'actifs. Toujours retraiter les états SYSCOHADA avant comparaison internationale.',
+    ohada: 'Acte Uniforme OHADA relatif au droit comptable et à l\'information financière (AUDCIF) — adopté le 26 janvier 2017 à Brazzaville. Remplace le SYSCOA de 1996.',
+    benchmarks: [
+      { zone: 'États membres OHADA',    val: '17 pays' },
+      { zone: 'Régime normal CA > ',    val: '100M XOF' },
+      { zone: 'CAC obligatoire SA > ',  val: 'Capital 10M XOF' }
+    ],
+    usage: ['Étape 2 — Import documents', 'Étape 3 — Extraction & Parsing', 'Module Normalisation'],
+    lies: ['bfr', 'ebitda', 'goodwill'],
+    quiz: {
+      q: 'En quelle année le SYSCOHADA a-t-il été révisé pour intégrer les principes IFRS?',
+      opts: ['2017', '2010', '2005'],
+      correct: 0,
+      explication: 'Le SYSCOHADA a été révisé le 26 janvier 2017 à Brazzaville, intégrant les principes IAS/IFRS principaux.'
+    }
+  },
+
+  {
+    id: 'goodwill',
+    terme: 'Goodwill',
+    abrev: 'Goodwill · Survaleur · Écart d\'acquisition · Fonds commercial · Actifs immatériels non identifiés',
+    cat: 'OHADA',
+    niveau: 'avance',
+    resume: 'Différence entre le prix payé pour acquérir une entreprise et la juste valeur de ses actifs nets. Représente la valeur immatérielle.',
+    definition: 'Le goodwill est l\'actif immatériel qui émerge lors d\'une acquisition d\'entreprise quand le prix payé excède la juste valeur des actifs nets identifiables. Il représente la valeur des actifs invisibles : marque, clientèle, savoir-faire, position concurrentielle.',
+    definition_expert: 'En PE africain, le goodwill est souvent le poste le plus disputé lors des due diligences. Sa justification repose sur une analyse DCF rigoureuse prouvant que les actifs immatériels génèrent effectivement des flux futurs. Le goodwill est ensuite soumis à un test de dépréciation annuel (impairment test) selon IAS 36 intégré dans SYSCOHADA 2017. En cas de dépréciation, l\'impact sur le résultat peut être brutal.',
+    formule: 'Goodwill = Prix d\'acquisition − Actif Net Réévalué (ANR)\nANR = Actif Total (juste valeur) − Passif Total',
+    variables: [
+      { sym: 'Prix acq.', desc: 'Prix effectivement payé par l\'acquéreur' },
+      { sym: 'ANR',       desc: 'Actif Net Réévalué à la juste valeur (pas la valeur comptable)' }
+    ],
+    impactValorisation: [
+      { dir: 'down', txt: 'Dépréciation goodwill → charge exceptionnelle → ↓ Résultat net' },
+      { dir: 'up',   txt: 'Goodwill justifié = barrières à l\'entrée = ↑ Valorisation' }
+    ],
+    contexteAfrique: 'Les opérations de consolidation sectorielle en Afrique (télécoms, banques, distribution) génèrent des goodwills significatifs. Orange CI a enregistré des goodwills importants sur ses acquisitions africaines. Ces goodwills sont un signal de marché de la valeur immatérielle perçue.',
+    piege: 'Un goodwill très élevé (>50% du prix d\'acquisition) est un signal de risque. Il peut masquer un prix payé trop cher. En cas de retournement, la dépréciation peut effacer plusieurs années de résultats.',
+    ohada: 'SYSCOHADA 2017 — Classe 2, compte 213 "Fonds commercial". Amorti sur durée d\'utilité (max 20 ans en SYSCOHADA) ou soumis à impairment test annuel selon la taille de l\'entité.',
+    benchmarks: [
+      { zone: 'Goodwill / Prix acq. acceptable', val: '< 30–40%' },
+      { zone: 'Signal d\'alerte',                val: '> 50%' }
+    ],
+    usage: ['Étape 6 — Résultats & Analyse', 'Module Multiples', 'Due Diligence'],
+    lies: ['dcf', 'syscohada', 'cap-table'],
+    quiz: null
+  },
+
+  // ────────────────────────────────────────────────────────
+  // PE / VC & M&A
+  // ────────────────────────────────────────────────────────
+
+  {
+    id: 'cap-table',
+    terme: 'Cap Table',
+    abrev: 'Cap Table · Tableau de capitalisation · Registre des associés OHADA · Structure actionnariat · Equity table',
+    cat: 'PEVC',
+    niveau: 'moyen',
+    resume: 'Document récapitulant la structure du capital d\'une entreprise : actionnaires, participations, dilution. Indispensable en PE/VC.',
+    definition: 'La Cap Table liste tous les actionnaires d\'une entreprise, le nombre et le type d\'actions qu\'ils détiennent, et leurs pourcentages de participation. Elle évolue à chaque tour de financement et est le document de référence pour calculer la dilution.',
+    definition_expert: 'En PE africain, la Cap Table doit être vérifiée soigneusement lors de la due diligence. Les erreurs fréquentes en zone OHADA : actionnaires informels non déclarés, parts sociales non libérées, usufruit/nue-propriété non reflétés, BSA ou obligations convertibles non comptabilisés. Une Cap Table mal tenue est un red flag immédiat pour tout investisseur institutionnel.',
+    formule: '% participation = Nb actions détenues / Total actions émises\n% post-money = Investissement / (Pre-money + Investissement)',
+    variables: [
+      { sym: 'Fondateurs', desc: 'Actions ordinaires — contrôle opérationnel' },
+      { sym: 'Investisseurs', desc: 'Actions préférentielles ou ordinaires + droits contractuels' },
+      { sym: 'ESOP',       desc: 'Employee Stock Options Plan — réserve d\'intéressement' }
+    ],
+    impactValorisation: [
+      { dir: 'neutral', txt: 'La Cap Table ne change pas la VE mais détermine qui reçoit quoi' },
+      { dir: 'down',    txt: 'Dilution excessive → perte de contrôle fondateurs → risque gouvernance' }
+    ],
+    contexteAfrique: 'Exemple Cap Table pré-Series A : Fondateurs 65%, Business Angels 15%, Fonds Seed 15%, ESOP 5%. Après Series A à 500M XOF sur une pre-money de 1 500M : Fondateurs ~48,75%, Angels ~11,25%, Seed ~11,25%, Series A ~25%, ESOP ~3,75%.',
+    piege: 'Oublier de créer un pool ESOP avant l\'entrée des investisseurs est une erreur classique. Les investisseurs exigent généralement que le pool soit créé avant leur entrée pour ne pas subir la dilution.',
+    ohada: 'En droit OHADA (AUSC), le registre des associés (SARL) ou le livre des actionnaires (SA) est l\'équivalent légal de la Cap Table. Il doit être tenu à jour au siège social et peut être consulté par tout associé.',
+    benchmarks: [
+      { zone: 'Part fondateurs post-Series A min.', val: '40–50%' },
+      { zone: 'Pool ESOP recommandé',               val: '5–15%' },
+      { zone: 'Dilution Series A standard',         val: '20–30%' }
+    ],
+    usage: ['Module Cap Table (V2)', 'Étape 1 — Identification'],
+    lies: ['goodwill', 'tir', 'term-sheet'],
+    quiz: {
+      q: 'Pre-money = 2 000M XOF, investissement = 500M. % de l\'investisseur post-money?',
+      opts: ['20%', '25%', '33%'],
+      correct: 0,
+      explication: 'Post-money = 2 000 + 500 = 2 500M. % investisseur = 500 / 2 500 = 20%.'
+    }
+  },
+
+  {
+    id: 'tir',
+    terme: 'Taux de Rentabilité Interne',
+    abrev: 'TRI · IRR · Taux de rentabilité interne · Internal Rate of Return · Rendement annualisé PE',
+    cat: 'PEVC',
+    niveau: 'avance',
+    resume: 'Taux d\'actualisation qui rend nulle la VAN d\'un investissement. Mesure de performance PE cible 20-30% en Afrique.',
+    definition: 'Le TRI est le taux de rendement annualisé généré par un investissement. Il représente le taux auquel la valeur actuelle de tous les flux entrants (sorties) équivaut exactement au montant investi.',
+    definition_expert: 'En PE africain, les fonds ciblent généralement un TRI de 20 à 30% brut (avant frais de gestion et carried interest). Le TRI dépend fortement du multiple d\'entrée (EV/EBITDA à l\'achat) et du multiple de sortie, ainsi que de la durée de détention. La complémentarité TRI / MOIC est essentielle : un TRI de 25% sur 3 ans correspond à un MOIC de ~2x, alors que sur 7 ans il correspond à un MOIC de ~4,8x.',
+    formule: 'Σ [CF_t / (1 + TRI)^t] = 0\nMOIC = Montant sorti / Montant investi',
+    variables: [
+      { sym: 'CF_t',   desc: 'Flux de trésorerie à la période t (négatif à l\'entrée, positif à la sortie)' },
+      { sym: 'TRI',    desc: 'Taux cherché par itération' },
+      { sym: 'MOIC',   desc: 'Multiple On Invested Capital — mesure la richesse créée en absolu' }
+    ],
+    impactValorisation: [
+      { dir: 'up',   txt: '↑ Multiple entrée bas + multiple sortie élevé → ↑ TRI' },
+      { dir: 'down', txt: '↑ Durée de détention → ↑ MOIC mais pas nécessairement ↑ TRI' }
+    ],
+    contexteAfrique: 'Les fonds PE africains déclarent des TRI bruts de 15 à 25% sur leurs portefeuilles. AfricInvest déclare un TRI moyen de ~23% sur ses fonds UEMOA. Partech Africa a affiché des sorties à des MOIC de 3 à 5x sur certaines participations tech.',
+    piege: 'Le TRI peut être manipulé par le timing des flux. Un dividende récapitulatif précoce (avant cession) gonfle artificiellement le TRI sans créer de valeur supplémentaire. Toujours analyser TRI + MOIC ensemble.',
+    ohada: 'Aucune réglementation OHADA spécifique sur le TRI mais les pactes d\'actionnaires prévoient souvent des clauses de rendement minimum (hurdle rate) liant les droits aux dividendes ou à la liquidation préférentielle.',
+    benchmarks: [
+      { zone: 'TRI cible fonds PE Afrique',  val: '20–30%' },
+      { zone: 'TRI net LPs (après carried)', val: '15–22%' },
+      { zone: 'Hurdle rate standard',        val: '8%' },
+      { zone: 'Durée détention PE Afrique',  val: '4–7 ans' }
+    ],
+    usage: ['Étape 6 — Résultats & Analyse', 'Module PE/VC (V2)'],
+    lies: ['cap-table', 'dcf', 'moic'],
+    quiz: {
+      q: 'TRI cible d\'un fonds PE africain standard?',
+      opts: ['20–30% brut', '5–10% brut', '35–50% brut'],
+      correct: 0,
+      explication: 'Les fonds PE Afrique ciblent 20–30% de TRI brut, soit environ 15–22% net après carried interest et frais.'
+    }
+  },
+
+  {
+    id: 'term-sheet',
+    terme: 'Term Sheet',
+    abrev: 'Lettre d\'intention — LOI (Letter of Intent)',
+    cat: 'PEVC',
+    niveau: 'moyen',
+    resume: 'Document non contraignant fixant les conditions principales d\'un investissement PE/VC avant la rédaction des actes définitifs.',
+    definition: 'La term sheet résume les conditions économiques et juridiques clés d\'un investissement : valorisation, montant, droits des investisseurs, gouvernance. Elle n\'est pas contraignante mais conditionne toute la négociation.',
+    definition_expert: 'Les clauses à négocier le plus soigneusement en contexte OHADA : (1) Liquidation preference — droit de l\'investisseur à récupérer sa mise en priorité en cas de cession, (2) Anti-dilution — protection contre la baisse de valorisation lors d\'un nouveau tour, (3) Drag-along — droit de forcer les fondateurs à vendre si l\'investisseur trouve un acheteur, (4) Tag-along — droit des minoritaires à vendre aux mêmes conditions que la majorité, (5) Ratchet — ajustement du pourcentage selon atteinte d\'objectifs.',
+    formule: 'Post-money valuation = Pre-money + Investissement\n% investisseur = Investissement / Post-money',
+    variables: [
+      { sym: 'Pre-money', desc: 'Valorisation de l\'entreprise AVANT l\'investissement' },
+      { sym: 'Post-money',desc: 'Valorisation APRÈS l\'investissement' },
+      { sym: 'Drag-along',desc: 'Clause permettant à la majorité d\'entraîner les minoritaires dans une vente' },
+      { sym: 'Tag-along', desc: 'Clause permettant aux minoritaires de co-vendre aux mêmes conditions' }
+    ],
+    impactValorisation: [
+      { dir: 'neutral', txt: 'La valorisation term sheet = résultat du DCF + négociation' },
+      { dir: 'down',    txt: 'Liquidation preference 2x → fondateurs reçoivent moins en cas de vente partielle' }
+    ],
+    contexteAfrique: 'En zone OHADA, la term sheet doit être adaptée au droit local. Certaines clauses inspirées du droit américain (Delaware) sont invalides ou nécessitent une rédaction spécifique AUSC. Les avocats spécialisés OHADA (Accra Law, KPMG Droit, Gide Loyrette Nouel Afrique) sont indispensables.',
+    piege: 'Signer une term sheet avec une liquidation preference 2x participante est très défavorable aux fondateurs. Si l\'investisseur a investi 300M et l\'entreprise est vendue 800M, avec 2x participante il récupère 600M + sa quote-part du reliquat 200M. Les fondateurs reçoivent bien moins que leur 70%.',
+    ohada: 'La term sheet est un accord de principe en droit OHADA. Elle doit préciser clairement si elle est ou non contraignante (Acte Uniforme sur le Droit Commercial Général — AUDCG).',
+    benchmarks: [
+      { zone: 'Durée validité term sheet', val: '30–60 jours' },
+      { zone: 'Liquidation pref. standard', val: '1x non participante' },
+      { zone: 'Délai due diligence standard', val: '4–12 semaines' }
+    ],
+    usage: ['Module PE/VC (V2)', 'Module Cap Table (V2)'],
+    lies: ['cap-table', 'tir', 'goodwill'],
+    quiz: null
+  },
+
+  // ────────────────────────────────────────────────────────
+  // MARCHÉS & INSTRUMENTS
+  // ────────────────────────────────────────────────────────
+
+  {
+    id: 'brvm',
+    terme: 'BRVM',
+    abrev: 'Bourse Régionale des Valeurs Mobilières',
+    cat: 'MARCHES',
+    niveau: 'debutant',
+    resume: 'Bourse commune des 8 États UEMOA basée à Abidjan. Marché de référence pour les valeurs mobilières de la zone.',
+    definition: 'La BRVM est la bourse régionale commune aux 8 États membres de l\'UEMOA, créée en 1998. Elle centralise les transactions sur les actions et obligations des entreprises cotées de la zone franc CFA UEMOA.',
+    definition_expert: 'La BRVM joue un rôle important dans les valorisations OHADA car elle fournit des multiples de marché observables (PER, EV/EBITDA) sur des entreprises cotées comparables. Les 45 sociétés cotées couvrent essentiellement les secteurs : finance (banques, assurances), télécoms, distribution, agroalimentaire, BTP. La capitalisation boursière de ~8 000 Md XOF en fait le 3ème marché subsaharien après la JSE et la NSE.',
+    formule: 'PER BRVM = Cours / BPA\nRendement dividende = Dividende / Cours',
+    variables: [
+      { sym: 'CREPMF', desc: 'Régulateur des marchés UEMOA (équivalent AMF)' },
+      { sym: 'BRVM 10', desc: 'Indice des 10 valeurs les plus liquides' },
+      { sym: 'SGI',     desc: 'Société de Gestion et d\'Intermédiation — courtier agrée' }
+    ],
+    impactValorisation: [
+      { dir: 'neutral', txt: 'BRVM fournit les multiples de marché pour la méthode des comparables' },
+      { dir: 'up',      txt: 'Introduction en bourse = sortie PE avec prime de liquidité' }
+    ],
+    contexteAfrique: 'Sociétés BRVM notables pour les comparables sectoriel : Sonatel (télécoms/FinTech) · Ecobank TI (finance) · Orange CI · SGBCI (banque) · CFAO (distribution). Les PER observés sur la BRVM varient de 8x à 18x selon le secteur et le contexte.',
+    piege: 'La faible liquidité de la BRVM biaise les multiples. Appliquer une décote d\'illiquidité de 15 à 25% quand on compare une PME non cotée aux multiples BRVM.',
+    ohada: 'La BRVM est régulée par le CREPMF (Conseil Régional de l\'Épargne Publique et des Marchés Financiers), organe supranational UEMOA basé à Abidjan.',
+    benchmarks: [
+      { zone: 'Nb sociétés cotées BRVM', val: '~45' },
+      { zone: 'Capitalisation',          val: '~8 000 Md XOF' },
+      { zone: 'Décote illiquidité PME',  val: '15–25%' },
+      { zone: 'PER moyen BRVM',          val: '10–16x' }
+    ],
+    usage: ['Étape 6 — Résultats & Analyse (benchmarks)', 'Module Multiples'],
+    lies: ['ebitda', 'dcf', 'prime-risque-pays'],
+    quiz: null
+  },
+
+  // ────────────────────────────────────────────────────────
+  // DEVISES & PAYS
+  // ────────────────────────────────────────────────────────
+
+  {
+    id: 'xof-uemoa',
+    terme: 'Franc CFA UEMOA',
+    abrev: 'XOF — Franc de la Communauté Financière d\'Afrique',
+    cat: 'DEVISES',
+    niveau: 'debutant',
+    resume: 'Monnaie officielle des 8 États UEMOA. Parité fixe avec l\'Euro : 1 EUR = 655,957 XOF. Stabilité monétaire garantie.',
+    definition: 'Le Franc CFA (XOF) est la monnaie commune des 8 États membres de l\'UEMOA : Bénin, Burkina Faso, Côte d\'Ivoire, Guinée-Bissau, Mali, Niger, Sénégal, Togo. Il est émis par la BCEAO et est arrimé à l\'Euro à parité fixe depuis 1999.',
+    definition_expert: 'La parité fixe EUR/XOF est un avantage majeur pour les investissements étrangers en zone UEMOA : aucun risque de change sur les remontées de dividendes en EUR. C\'est un facteur distinctif par rapport au Ghana (GHS volatile), au Nigeria (NGN très volatil) ou à la zone CEMAC (XAF, même parité fixe). Le débat sur l\'ECO (future monnaie CEDEAO) est en cours mais sans calendrier certain.',
+    formule: '1 EUR = 655,957 XOF (parité fixe irréversible)\n1 USD ≈ 600–640 XOF (variable selon EUR/USD)',
+    variables: [
+      { sym: 'BCEAO', desc: 'Banque Centrale des États de l\'Afrique de l\'Ouest — émetteur' },
+      { sym: 'ECO',   desc: 'Future monnaie CEDEAO — projet en discussion' }
+    ],
+    impactValorisation: [
+      { dir: 'up',   txt: 'Pas de risque change EUR → attractivité investisseurs européens' },
+      { dir: 'neutral', txt: 'Risque change USD présent via EUR/USD' }
+    ],
+    contexteAfrique: 'Convertisseur indicatif 2024 : 1M XOF ≈ 1 524 EUR ≈ 1 640 USD. Les valorisations MIA·PEV sont exprimées en XOF. Pour les investisseurs USD, il faut appliquer le taux EUR/USD courant. Les DFI (IFC, Proparco) valorisent généralement en USD ou EUR.',
+    piege: 'Ne pas oublier que XOF et XAF (CEMAC) ont la même parité EUR mais ne sont PAS interchangeables. Une entreprise qui opère à la fois en Bénin et au Cameroun gère deux monnaies distinctes malgré les taux identiques.',
+    ohada: 'La stabilité du XOF est un pilier de l\'attractivité de la zone OHADA. La BCEAO maintient des réserves de change en EUR garanties par le Trésor français (accord de garantie maintenu dans le cadre du nouveau partenariat monétaire de 2019).',
+    benchmarks: [
+      { zone: '1 EUR en XOF (fixe)',  val: '655,957' },
+      { zone: '1 USD en XOF (2024)', val: '~610–640' },
+      { zone: '1M XOF en EUR',       val: '~1 524 EUR' },
+      { zone: 'Inflation UEMOA cible', val: '~2%' }
+    ],
+    usage: ['Toute la plateforme — monnaie de référence'],
+    lies: ['prime-risque-pays', 'wacc'],
+    quiz: {
+      q: 'La parité EUR/XOF est…',
+      opts: ['1 EUR = 655,957 XOF (fixe)', '1 EUR = ~600 XOF (variable)', '1 EUR = 500 XOF'],
+      correct: 0,
+      explication: '1 EUR = 655,957 XOF est une parité fixe garantie depuis la création du XOF. Elle n\'est pas déterminée par le marché.'
+    }
+  },
+
+  // ────────────────────────────────────────────────────────
+  // GESTION & STRATÉGIE
+  // ────────────────────────────────────────────────────────
+
+  {
+    id: 'due-diligence',
+    terme: 'Due Diligence',
+    abrev: 'Due Diligence · DD · Audit d\'acquisition · Audit pré-investissement · Investigation préalable',
+    cat: 'GESTION',
+    niveau: 'moyen',
+    resume: 'Ensemble des vérifications réalisées par un investisseur avant de finaliser un investissement. Couvre finance, droit, fiscal, commercial et ESG.',
+    definition: 'La due diligence est le processus d\'audit exhaustif mené par un acquéreur ou investisseur pour vérifier la conformité des informations reçues et identifier les risques avant la finalisation d\'un investissement.',
+    definition_expert: 'En PE africain, la due diligence financière (FDD) est la plus critique et souvent la plus chronophage. Elle comprend : (1) Normalisation des états SYSCOHADA, (2) Audit des FCF historiques et de la trésorerie, (3) Analyse du BFR et des créances, (4) Vérification des dettes et engagements hors bilan, (5) Qualité des revenus (récurrence, concentration clients). La legal DD vérifie la structure OHADA, les statuts, le pacte d\'actionnaires et les litiges potentiels.',
+    formule: 'VE ajustée = VE théorique − Ajustements DD\nAjustements DD = Passifs cachés + Risques contingents − Actifs surévalués',
+    variables: [
+      { sym: 'FDD', desc: 'Financial Due Diligence — état financiers, FCF, dettes' },
+      { sym: 'LDD', desc: 'Legal Due Diligence — structures, contrats, litiges' },
+      { sym: 'TDD', desc: 'Tax Due Diligence — risques fiscaux, redressements potentiels' },
+      { sym: 'CDD', desc: 'Commercial DD — marché, concurrence, clients' }
+    ],
+    impactValorisation: [
+      { dir: 'down', txt: 'Risques DD identifiés → ajustements prix (Price Chip) ou clauses de garantie' },
+      { dir: 'up',   txt: 'DD propre + données fiables → prime de valorisation' }
+    ],
+    contexteAfrique: 'En zone OHADA, la DD révèle souvent : (1) des dettes fiscales non provisionnées, (2) des litiges avec d\'anciens employés ou associés, (3) des actifs immobiliers non titrés, (4) des comptes clients douteux sur créances État. Ces éléments entraînent des décotes de 10 à 30% sur le prix initial.',
+    piege: 'Une DD rapide (2-3 semaines) sur une PME africaine est insuffisante. La collecte des données prend du temps. Prévoir 6-12 semaines minimum pour une DD sérieuse en zone OHADA.',
+    ohada: 'En droit OHADA, les garanties de passif et d\'actif dans les protocoles de cession sont régis par le droit commun (vente) de l\'AUDCG. Elles protègent l\'acquéreur contre les passifs non révélés lors de la DD.',
+    benchmarks: [
+      { zone: 'Durée DD standard PME OHADA', val: '6–12 semaines' },
+      { zone: 'Coût DD (% deal)',            val: '0,5–2%' },
+      { zone: 'Décote DD moyenne Afrique',   val: '10–30%' }
+    ],
+    usage: ['Étape 3 — Extraction & Parsing', 'Étape 6 — Résultats & Analyse', 'Score de fiabilité'],
+    lies: ['normalisation', 'score-fiabilite', 'goodwill', 'cap-table'],
+    quiz: {
+      q: 'Que révèle le plus souvent une FDD sur une PME OHADA?',
+      opts: ['Dettes fiscales non provisionnées et BFR sous-estimé', 'Des actifs surévalués uniquement', 'Aucun problème particulier'],
+      correct: 0,
+      explication: 'Les dettes fiscales cachées et les créances clients douteuses (souvent sur l\'État) sont les découvertes les plus fréquentes lors des FDD en zone OHADA.'
+    }
+  },
+
+  {
+    id: 'esg',
+    terme: 'ESG',
+    abrev: 'ESG · Critères extra-financiers · IFC Performance Standards · Impact investing · Investissement responsable Afrique',
+    cat: 'GESTION',
+    niveau: 'debutant',
+    resume: 'Critères extra-financiers intégrés dans l\'évaluation des investissements. De plus en plus exigés par les bailleurs de fonds africains.',
+    definition: 'L\'ESG regroupe les critères Environnementaux (impact carbone, eau, biodiversité), Sociaux (emploi local, conditions de travail, inclusion) et de Gouvernance (transparence, anti-corruption, diversité des organes de direction). Ils constituent un filtre d\'éligibilité croissant pour les investisseurs institutionnels.',
+    definition_expert: 'En PE africain, l\'ESG est devenu incontournable depuis 2020, poussé par les DFI (IFC, Proparco, AFD, DEG) qui financent la plupart des fonds PE régionaux. Les normes de performance IFC (8 Environmental and Social Performance Standards) sont la référence. L\'absence d\'une politique ESG documentée peut disqualifier une entreprise d\'un investissement institutionnel, même si ses fondamentaux financiers sont excellents.',
+    formule: '',
+    variables: [
+      { sym: 'E — Environnement', desc: 'Gestion eau, énergie, déchets, émissions CO2' },
+      { sym: 'S — Social',        desc: 'Emploi local, genre, santé/sécurité, communauté' },
+      { sym: 'G — Gouvernance',   desc: 'Conseil d\'administration, anti-corruption, reporting' }
+    ],
+    impactValorisation: [
+      { dir: 'up',   txt: 'Bonne politique ESG → accès à des capitaux moins chers (DFI)' },
+      { dir: 'down', txt: 'Absence ESG → exclusion des fonds institutionnels → moins de compétition → prix plus bas' }
+    ],
+    contexteAfrique: 'Critères ESG prioritaires en Afrique de l\'Ouest : (E) accès à l\'eau et gestion des déchets industriels · (S) taux d\'emploi féminin, formation, accès à la sécurité sociale · (G) composition du conseil d\'administration, politique anti-corruption UEMOA.',
+    piege: 'L\'ESG washing (affichage sans substance) est un risque réputationnel majeur. Les fonds DFI effectuent des audits ESG sur le terrain. Mieux vaut une politique ESG modeste mais réelle qu\'une politique ambitieuse non appliquée.',
+    ohada: 'Aucun acte uniforme OHADA n\'impose l\'ESG formellement, mais plusieurs pays membres ont adopté des lois sectorielles environnementales (Code de l\'environnement du Bénin, Code minier Côte d\'Ivoire). La réforme SYSCOHADA discute l\'intégration d\'un rapport ESG annexe.',
+    benchmarks: [
+      { zone: 'DFI requérant ESG',         val: 'IFC, Proparco, AFD, DEG, FMO' },
+      { zone: 'Délai mise en conformité', val: '6–18 mois' }
+    ],
+    usage: ['Module ESG (V2)', 'Étape 1 — Identification'],
+    lies: ['due-diligence', 'cap-table', 'syscohada'],
+    quiz: null
+  }
+
+];
+
+// ============================================================
+// MOTEUR DE RENDU
+// ============================================================
+
+var LEX_CAT_LABELS = {
+  'TOUS':         'Tous',
+  'VALORISATION': '📊 Valorisation & DCF',
+  'WACC':         '⚖️ WACC & Capital',
+  'RATIOS':       '📐 Ratios financiers',
+  'OHADA':        '🌍 OHADA & Comptabilité',
+  'PEVC':         '💼 PE / VC & M&A',
+  'MARCHES':      '📈 Marchés & Instruments',
+  'DEVISES':      '💱 Devises & Pays',
+  'GESTION':      '🏢 Gestion & Stratégie'
+};
+
+var LEX_CAT_ORDER = ['VALORISATION','WACC','RATIOS','OHADA','PEVC','MARCHES','DEVISES','GESTION'];
+
+function lexRechercher(q) {
+  LEX_QUERY = (q || '').toLowerCase().trim();
+  var clearBtn = document.getElementById('lex-clear');
+  if (clearBtn) clearBtn.className = 'lex-search-clear' + (LEX_QUERY ? ' visible' : '');
+  LEX_EXPANDED = null;
+  lexRendre();
+}
+
+function lexClearSearch() {
+  var inp = document.getElementById('lex-search');
+  if (inp) inp.value = '';
+  lexRechercher('');
+}
+
+function lexFiltrerCat(cat, btn) {
+  LEX_CAT = cat;
+  LEX_EXPANDED = null;
+  var btns = document.querySelectorAll('.lex-cat-btn');
+  for (var i = 0; i < btns.length; i++) {
+    btns[i].classList.toggle('active', btns[i].getAttribute('data-cat') === cat);
+  }
+  lexRendre();
+}
+
+function lexSetMode(mode) {
+  LEX_MODE = mode;
+  document.getElementById('mode-debutant').classList.toggle('active', mode === 'debutant');
+  document.getElementById('mode-expert').classList.toggle('active', mode === 'expert');
+  lexRendre();
+}
+
+function lexExpand(id) {
+  if (LEX_EXPANDED === id) {
+    LEX_EXPANDED = null;
+  } else {
+    LEX_EXPANDED = id;
+  }
+  lexRendre();
+  // Scroll vers la carte étendue
+  if (LEX_EXPANDED) {
+    setTimeout(function() {
+      var el = document.getElementById('lex-card-' + id);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+  }
+}
+
+function lexNaviguerVers(id) {
+  // Naviguer vers un terme lié
+  LEX_EXPANDED = id;
+  LEX_CAT = 'TOUS';
+  LEX_QUERY = '';
+  var searchInp = document.getElementById('lex-search');
+  if (searchInp) searchInp.value = '';
+  var btns = document.querySelectorAll('.lex-cat-btn');
+  for (var i = 0; i < btns.length; i++) {
+    btns[i].classList.toggle('active', btns[i].getAttribute('data-cat') === 'TOUS');
+  }
+  lexRendre();
+  setTimeout(function() {
+    var el = document.getElementById('lex-card-' + id);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, 80);
+}
+
+function lexQuizRepondre(termeId, indexOpt, btnEl) {
+  var terme = null;
+  for (var i = 0; i < LEXIQUE.length; i++) {
+    if (LEXIQUE[i].id === termeId) { terme = LEXIQUE[i]; break; }
+  }
+  if (!terme || !terme.quiz) return;
+
+  var opts = document.querySelectorAll('#quiz-' + termeId + ' .lex-quiz-opt');
+  for (var j = 0; j < opts.length; j++) {
+    opts[j].disabled = true;
+    opts[j].classList.toggle('correct', j === terme.quiz.correct);
+    opts[j].classList.toggle('wrong', j !== terme.quiz.correct && j === indexOpt);
+  }
+  var fb = document.getElementById('quiz-fb-' + termeId);
+  if (fb) {
+    fb.textContent = terme.quiz.explication;
+    fb.classList.add('visible');
+  }
+}
+
+function lexRendre() {
+  var container = document.getElementById('lex-main-container');
+  if (!container) return;
+
+  // Filtrage
+  var filtres = LEXIQUE.filter(function(t) {
+    if (LEX_CAT !== 'TOUS' && t.cat !== LEX_CAT) return false;
+    if (!LEX_QUERY) return true;
+    var hay = (
+      t.terme + ' ' + (t.abrev||'') + ' ' + t.resume + ' ' +
+      t.definition + ' ' + (t.formule||'') + ' ' +
+      (t.contexteAfrique||'') + ' ' + (t.piege||'') + ' ' +
+      (t.ohada||'') + ' ' + (t.abrev||'')
+    ).toLowerCase();
+    return hay.indexOf(LEX_QUERY) !== -1;
+  });
+
+  // Mise à jour compteur
+  var countEl = document.getElementById('lex-count-visible');
+  if (countEl) countEl.textContent = filtres.length;
+
+  if (filtres.length === 0) {
+    container.innerHTML = '<div class="lex-empty">'
+      + '<div class="lex-empty-icon">🔍</div>'
+      + '<div class="lex-empty-title">Aucun terme trouvé</div>'
+      + '<div class="lex-empty-sub">Essayez un autre mot-clé ou explorez toutes les catégories.</div>'
+      + '</div>';
+    return;
+  }
+
+  var html = '';
+
+  if (LEX_CAT === 'TOUS' && !LEX_QUERY) {
+    // Rendu par catégorie
+    for (var c = 0; c < LEX_CAT_ORDER.length; c++) {
+      var cat = LEX_CAT_ORDER[c];
+      var catItems = filtres.filter(function(t) { return t.cat === cat; });
+      if (catItems.length === 0) continue;
+      html += '<div class="lex-section-header">'
+            + '<div class="lex-section-label">' + LEX_CAT_LABELS[cat] + '</div>'
+            + '<div class="lex-section-line"></div>'
+            + '</div>';
+      html += '<div class="lex-grid">';
+      for (var k = 0; k < catItems.length; k++) {
+        html += lexRendreCarte(catItems[k]);
+      }
+      html += '</div>';
+    }
+  } else {
+    html += '<div class="lex-grid">';
+    for (var j = 0; j < filtres.length; j++) {
+      html += lexRendreCarte(filtres[j]);
+    }
+    html += '</div>';
+  }
+
+  container.innerHTML = html;
+}
+
+function lexRendreCarte(t) {
+  var isExpanded = (LEX_EXPANDED === t.id);
+  var expandedClass = isExpanded ? ' expanded' : '';
+
+  var niveauCls = {
+    'debutant': 'lex-niveau-debutant',
+    'moyen':    'lex-niveau-moyen',
+    'avance':   'lex-niveau-avance'
+  }[t.niveau] || 'lex-niveau-moyen';
+
+  var niveauLabel = {
+    'debutant': '🟢 Débutant',
+    'moyen':    '🟠 Intermédiaire',
+    'avance':   '🔴 Avancé'
+  }[t.niveau] || '';
+
+  var h = '<div class="lex-card' + expandedClass + '" data-cat="' + _s(t.cat) + '" id="lex-card-' + _s(t.id) + '" onclick="lexExpand(\'' + _s(t.id) + '\')">';
+  h += '<div class="lex-card-inner">';
+  h += '<div class="lex-card-stripe"></div>';
+  h += '<div class="lex-card-body">';
+
+  // Header
+  h += '<div class="lex-card-head">';
+  h += '<div class="lex-card-title-wrap">';
+  h += '<div class="lex-card-titre">' + _s(t.terme) + '</div>';
+  if (t.abrev) h += '<div class="lex-card-abrev">' + _s(t.abrev) + '</div>';
+  h += '</div>';
+  h += '<div class="lex-card-badges">';
+  h += '<span class="lex-niveau ' + niveauCls + '">' + niveauLabel + '</span>';
+  h += '<span class="lex-expand-icon">' + (isExpanded ? '✕' : '+') + '</span>';
+  h += '</div></div>';
+
+  // Résumé
+  var def = (LEX_MODE === 'expert' && t.definition_expert) ? t.definition_expert : t.definition;
+  h += '<div class="lex-card-resume">' + _s(t.resume) + '</div>';
+
+  // Tags usage
+  if (t.usage && t.usage.length > 0) {
+    h += '<div class="lex-usage-tags">';
+    for (var u = 0; u < t.usage.length; u++) {
+      h += '<span class="lex-usage-tag">📍 ' + _s(t.usage[u]) + '</span>';
+    }
+    h += '</div>';
+  }
+
+  // Contenu étendu
+  if (isExpanded) {
+    h += '<div class="lex-expanded-content">';
+
+    // Définition complète
+    h += '<div class="lex-sections-grid">';
+    h += '<div class="lex-section" style="grid-column:1/-1;">';
+    h += '<div class="lex-section-title"><span class="ico">📖</span>Définition</div>';
+    h += '<div class="lex-section-body">' + _s(def) + '</div>';
+    h += '</div>';
+
+    // Formule
+    if (t.formule) {
+      h += '<div class="lex-section formule" style="grid-column:1/-1;">';
+      h += '<div class="lex-section-title"><span class="ico">🧮</span>Formule</div>';
+      h += '<div class="lex-formula-text">' + _s(t.formule) + '</div>';
+      if (t.variables && t.variables.length > 0) {
+        h += '<div class="lex-formula-vars">';
+        for (var v = 0; v < t.variables.length; v++) {
+          h += '<div class="lex-formula-var"><strong>' + _s(t.variables[v].sym) + '</strong> — ' + _s(t.variables[v].desc) + '</div>';
+        }
+        h += '</div>';
+      }
+      h += '</div>';
+    }
+
+    // Impact valorisation
+    if (t.impactValorisation && t.impactValorisation.length > 0) {
+      h += '<div class="lex-section impact">';
+      h += '<div class="lex-section-title"><span class="ico">📈</span>Impact sur la valorisation</div>';
+      h += '<div class="lex-impact-arrows">';
+      for (var iv = 0; iv < t.impactValorisation.length; iv++) {
+        var dirKey = t.impactValorisation[iv].dir;
+        var safeDir = _LEX_IMPACT_DIRS[dirKey] ? dirKey : 'neutral'; // [XSS-LEX-02]
+        h += '<div class="lex-impact-arrow ' + safeDir + '">' + _s(t.impactValorisation[iv].txt) + '</div>';
+      }
+      h += '</div></div>';
+    }
+
+    // Contexte Afrique
+    if (t.contexteAfrique) {
+      h += '<div class="lex-section afrique">';
+      h += '<div class="lex-section-title"><span class="ico">🌍</span>Contexte Afrique / UEMOA</div>';
+      h += '<div class="lex-section-body">' + _s(t.contexteAfrique) + '</div>';
+      h += '</div>';
+    }
+
+    // Benchmarks
+    if (t.benchmarks && t.benchmarks.length > 0) {
+      h += '<div class="lex-section">';
+      h += '<div class="lex-section-title"><span class="ico">📊</span>Benchmarks Afrique</div>';
+      h += '<table class="lex-benchmark-table">';
+      for (var bk = 0; bk < t.benchmarks.length; bk++) {
+        h += '<tr><td>' + _s(t.benchmarks[bk].zone) + '</td><td>' + _s(t.benchmarks[bk].val) + '</td></tr>';
+      }
+      h += '</table></div>';
+    }
+
+    // Piège analyste
+    if (t.piege) {
+      h += '<div class="lex-section piege">';
+      h += '<div class="lex-section-title"><span class="ico">⚠️</span>Piège analyste</div>';
+      h += '<div class="lex-section-body">' + _s(t.piege) + '</div>';
+      h += '</div>';
+    }
+
+    // Référence OHADA
+    if (t.ohada) {
+      h += '<div class="lex-section ohada">';
+      h += '<div class="lex-section-title"><span class="ico">🌐</span>Référence SYSCOHADA / OHADA</div>';
+      h += '<div class="lex-section-body">' + _s(t.ohada) + '</div>';
+      h += '</div>';
+    }
+
+    h += '</div>'; // fin lex-sections-grid
+
+    // Données modèle en cours (connexion plateforme)
+    if (LEX_MODEL_DATA && t.modelKeys && t.modelKeys.length > 0) {
+      var liveItems = [];
+      var wd = LEX_MODEL_DATA.waccDetail || {};
+      if (t.modelKeys.indexOf('wacc') !== -1 && wd.wacc) {
+        liveItems.push({ lbl: 'WACC actuel', val: (Math.round(wd.wacc * 10000) / 100) + '%' });
+      }
+      if (t.modelKeys.indexOf('ke') !== -1 && wd.ke) {
+        liveItems.push({ lbl: 'Ke actuel', val: (Math.round(wd.ke * 10000) / 100) + '%' });
+      }
+      if (t.modelKeys.indexOf('kd') !== -1 && wd.kd) {
+        liveItems.push({ lbl: 'Kd net actuel', val: (Math.round(wd.kd * 10000) / 100) + '%' });
+      }
+      if (liveItems.length > 0) {
+        h += '<div class="lex-live-section visible">';
+        h += '<div class="lex-live-title">⚡ Votre modèle en cours — ' + (_s(window._codeEntrepriseActif || '')) + '</div>';
+        h += '<div class="lex-live-grid">';
+        for (var li = 0; li < liveItems.length; li++) {
+          h += '<div class="lex-live-pill">' + _s(liveItems[li].lbl) + ' : <strong>' + _s(liveItems[li].val) + '</strong></div>';
+        }
+        h += '</div></div>';
+      }
+    }
+
+    // Termes liés
+    if (t.lies && t.lies.length > 0) {
+      h += '<div class="lex-related">';
+      h += '<span class="lex-related-label">Voir aussi</span>';
+      for (var lr = 0; lr < t.lies.length; lr++) {
+        var lieTitre = _trouverTitre(t.lies[lr]);
+        if (lieTitre) {
+          h += '<span class="lex-related-link" onclick="event.stopPropagation();lexNaviguerVers(\'' + _s(t.lies[lr]) + '\')">' + _s(lieTitre) + '</span>';
+        }
+      }
+      h += '</div>';
+    }
+
+    // Quiz
+    if (t.quiz) {
+      h += '<div class="lex-quiz" id="quiz-' + _s(t.id) + '" onclick="event.stopPropagation()">';
+      h += '<div class="lex-quiz-label">🎯 Quiz rapide</div>';
+      h += '<div class="lex-quiz-q">' + _s(t.quiz.q) + '</div>';
+      h += '<div class="lex-quiz-options">';
+      for (var qo = 0; qo < t.quiz.opts.length; qo++) {
+        h += '<button class="lex-quiz-opt" onclick="lexQuizRepondre(\'' + _s(t.id) + '\',' + qo + ',this)">'
+           + _s(t.quiz.opts[qo]) + '</button>';
+      }
+      h += '</div>';
+      h += '<div class="lex-quiz-feedback" id="quiz-fb-' + _s(t.id) + '"></div>';
+      h += '</div>';
+    }
+
+    h += '</div>'; // fin lex-expanded-content
+  }
+
+  h += '</div></div></div>'; // fin card-body, card-inner, card
+  return h;
+}
+
+// ── HELPERS ────────────────────────────────────────────────
+
+function _trouverTitre(id) {
+  for (var i = 0; i < LEXIQUE.length; i++) {
+    if (LEXIQUE[i].id === id) return LEXIQUE[i].terme;
+  }
+  return null;
+}
+
+// [XSS-LEX-01] _s() — project-wide XSS escape helper (was _escLex)
+function _s(s) {
+  if (s === null || s === undefined) return '';
+  return String(s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+// [XSS-LEX-02] Whitelist for CSS class injection prevention
+var _LEX_IMPACT_DIRS = { up: 1, down: 1, neutral: 1 };
+
+// ── INIT ───────────────────────────────────────────────────
+
+// Mettre à jour les compteurs du hero
+(function() {
+  var totalEl = document.getElementById('lex-count-total');
+  if (totalEl) totalEl.textContent = LEXIQUE.length;
+
+  var ohadaCount = 0;
+  for (var i = 0; i < LEXIQUE.length; i++) {
+    if (LEXIQUE[i].ohada) ohadaCount++;
+  }
+  var ohadaEl = document.getElementById('lex-count-ohada');
+  if (ohadaEl) ohadaEl.textContent = ohadaCount;
+
+  var visEl = document.getElementById('lex-count-visible');
+  if (visEl) visEl.textContent = LEXIQUE.length;
+})();
+
+// Premier rendu
+lexRendre();
+</script>

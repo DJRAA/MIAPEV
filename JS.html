@@ -1,0 +1,979 @@
+<script>
+// ============================================================
+// JS.html — MIA·PEV V5.1
+//
+// XSS FIXES APPLIED:
+//   [XSS-01] Added _s() HTML escape helper at top of <script> block
+//   [XSS-02] Replaced _escJs() calls with _s() throughout + alias
+//   [XSS-03] Escaped m.icone in sidebar nav (server menu data)
+//   [XSS-04] Documented container.innerHTML = result.html as intentional
+//            server-rendered view (cannot escape without breaking app)
+//   Total: 3 XSS vulnerabilities fixed
+//
+// BASE V4/Sprint 9 :
+//   [N1]  _debounce() sur switchEntreprise — anti flood GAS
+//   [N2]  _toast() micro-notification non-bloquante
+//   [N3]  Nettoyage _pollTimer à la déconnexion + sur nouvel appel
+//   [N4]  getMenusEffectifs() avec retry unique silencieux
+//   [N5]  Guard _codeEntrepriseActif === code dans switchEntreprise
+//   [N6]  showView() — mémorise la vue active pour refresh correct
+//   [N7]  _construireSidebarNav() — guard nav null sans crash
+//   [N8]  Vue par défaut VIEWER → Lexique (UX intelligent)
+//   [N9]  showAlertGlobalHtml() — HTML contrôlé séparé de textContent
+//   [N10] _s() global exposé — guard undefined/null
+//   [N11] etat.etapesValidees — guard && avant indexOf
+//   [N12] renderResults() — guard typeof avant appel
+//   [N13] console.warn() diagnostic en fallback silencieux
+//   [N14] btn-nouvelle-ent masqué VIEWER (UX rôle)
+//   [N15] Badge rôle sidebar avec _ROLE_BADGE_CONFIG
+//   [N16] Statut couleur ● par entreprise dans sidebar
+//   [N17] _MENU_VUE_MAP — mapping menu id → nom vue GAS
+//
+// AJOUTS V5.1 — Entreprises Modèles :
+//   [T1]  window._templatesCache — cache local liste templates
+//   [T2]  chargerEntreprises() → délègue rendu à _rendreListeEntreprises()
+//         ET alimente _rendreListeTemplates() depuis la même réponse
+//   [T3]  switchEntreprise() → détecte TPL-xxx, passe en mode lectureSeule
+//   [T4]  _modeTemplate — flag global lecture seule actif
+//   [T5]  _doSwitchEntreprise() → gère lectureSeule retourné par serveur
+//   [T6]  initResultsView() → passe le bon userId pour templates
+//   [T7]  deconnexion() → nettoie _modeTemplate + _templatesCache
+//   [T8]  _renderWizardStepper() → 7 étapes (V5)
+//   [T9]  ETAPES_LABELS → 7 étapes (V5)
+//
+// CORRECTIONS S12/S13 :
+//   [JS-001] window._templatesCache initialisé + _rendreListeTemplates()
+//            appelé depuis chargerEntreprises() (correctif [T1]/[T2])
+//   [IW-001] _MENU_VUE_MAP : 'import' → 'ImportWizard'
+//            (était 'ImportModal' — vue dépréciée S15)
+//
+// RÈGLES STRICTES MAINTENUES :
+//   - showAlertGlobal  → textContent (XSS-safe)
+//   - showAlertGlobalHtml → HTML contrôlé uniquement
+//   - Pas de localStorage/sessionStorage
+//   - ES5 strict (compatible Apps Script Rhino)
+//   - Pas d'arrow function, pas de const/let
+//   - withFailureHandler sur TOUS les google.script.run
+// ============================================================
+
+
+// ── XSS Escape Helper ────────────────────────────────────────
+// _s() — MUST be used on ALL dynamic data before innerHTML injection.
+// Never trust data from google.script.run responses.
+function _s(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+// Backward-compatible alias
+var _escJs = _s;
+
+// ── SESSION GLOBALE ──────────────────────────────────────────
+window._SESSION          = null;
+var _codeEntrepriseActif = null;
+var _pollTimer           = null;
+var _vueActive           = 'Wizard';
+var _menusEffectifs      = [];
+
+// [T1][JS-001] Cache local des templates — alimenté par chargerEntreprises()
+// Exposé sur window pour accès depuis Sidebar.html
+window._templatesCache   = [];
+
+// [T4] Flag mode lecture seule template actif
+var _modeTemplate        = false;
+
+
+// ── [T9] ÉTAPES LABELS V5 — 7 étapes ────────────────────────
+var ETAPES_LABELS = {
+  1: "Identification de l'entreprise",
+  2: "Import documents",
+  3: "Extraction & Parsing",
+  4: "Validation & Complétion",
+  5: "Lancement du calcul",
+  6: "Résultats & Analyse",
+  7: "Export & Livrables"
+};
+
+
+// ── [N17] MAPPING menu id → nom vue GAS ──────────────────────
+// [IW-001] CORRECTION : 'import' → 'ImportWizard' (ImportModal déprécié en S15)
+var _MENU_VUE_MAP = {
+  'wizard':  'Wizard',
+  'results': 'Results',
+  'lexique': 'Lexique',
+  'import':  'ImportWizard',   // ← [IW-001] était 'ImportModal'
+  'export':  'Results',
+  'admin':   'Admin'
+};
+
+
+// ── [N15] BADGE RÔLE — config couleurs ───────────────────────
+var _ROLE_BADGE_CONFIG = {
+  'SUPER_ADMIN': { label: 'SUPER ADMIN', color: '#B71C1C', bg: 'rgba(183,28,28,0.15)'  },
+  'ADMIN':       { label: 'ADMIN',       color: '#E65100', bg: 'rgba(230,81,0,0.15)'   },
+  'ASSISTANT':   { label: 'ASSISTANT',   color: '#2E7D32', bg: 'rgba(46,125,50,0.15)'  },
+  'USER':        { label: 'USER',        color: '#1565C0', bg: 'rgba(21,101,192,0.15)' },
+  'VIEWER':      { label: 'VIEWER',      color: '#546E7A', bg: 'rgba(84,110,122,0.15)' }
+};
+
+
+// ── MENUS PAR DÉFAUT — fallback serveur indisponible ─────────
+var _MENUS_FALLBACK = {
+  'VIEWER':      [
+    { id: 'lexique', label: 'Lexique OHADA', icone: '📚' }
+  ],
+  'USER':        [
+    { id: 'wizard',  label: 'Analyse & Valorisation', icone: '📊' },
+    { id: 'results', label: 'Résultats',               icone: '📈' },
+    { id: 'lexique', label: 'Lexique OHADA',           icone: '📚' },
+    { id: 'import',  label: 'Import & Mise à jour',    icone: '📥' },
+    { id: 'export',  label: 'Export & Livrables',      icone: '📤' }
+  ],
+  'ASSISTANT':   [
+    { id: 'wizard',  label: 'Analyse & Valorisation', icone: '📊' },
+    { id: 'results', label: 'Résultats',               icone: '📈' },
+    { id: 'lexique', label: 'Lexique OHADA',           icone: '📚' },
+    { id: 'import',  label: 'Import & Mise à jour',    icone: '📥' },
+    { id: 'export',  label: 'Export & Livrables',      icone: '📤' }
+  ],
+  'ADMIN':       [
+    { id: 'wizard',  label: 'Analyse & Valorisation', icone: '📊' },
+    { id: 'results', label: 'Résultats',               icone: '📈' },
+    { id: 'lexique', label: 'Lexique OHADA',           icone: '📚' },
+    { id: 'import',  label: 'Import & Mise à jour',    icone: '📥' },
+    { id: 'export',  label: 'Export & Livrables',      icone: '📤' },
+    { id: 'admin',   label: 'Administration',          icone: '⚙️'  }
+  ],
+  'SUPER_ADMIN': [
+    { id: 'wizard',  label: 'Analyse & Valorisation', icone: '📊' },
+    { id: 'results', label: 'Résultats',               icone: '📈' },
+    { id: 'lexique', label: 'Lexique OHADA',           icone: '📚' },
+    { id: 'import',  label: 'Import & Mise à jour',    icone: '📥' },
+    { id: 'export',  label: 'Export & Livrables',      icone: '📤' },
+    { id: 'admin',   label: 'Administration',          icone: '⚙️'  }
+  ]
+};
+
+
+// ============================================================
+// ALERTES GLOBALES [N9]
+// showAlertGlobal     → textContent — XSS safe
+// showAlertGlobalHtml → HTML contrôlé uniquement (liens PDF/Drive)
+// ============================================================
+
+function showAlertGlobal(msg, type) {
+  var container = document.getElementById('vue-container');
+  if (!container) return;
+  var el = document.createElement('div');
+  el.className = 'alert alert-' + (_s(type) || 'info');
+  el.textContent = msg;
+  container.insertBefore(el, container.firstChild);
+  setTimeout(function() {
+    if (el.parentNode) el.parentNode.removeChild(el);
+  }, 6000);
+}
+
+function showAlertGlobalHtml(htmlMsg, type) {
+  var container = document.getElementById('vue-container');
+  if (!container) return;
+  var el = document.createElement('div');
+  el.className = 'alert alert-' + (_s(type) || 'info');
+  el.innerHTML = htmlMsg; // HTML contrôlé — jamais données brutes
+  container.insertBefore(el, container.firstChild);
+  setTimeout(function() {
+    if (el.parentNode) el.parentNode.removeChild(el);
+  }, 8000);
+}
+
+
+// ============================================================
+// TOAST micro-notification [N2]
+// ============================================================
+
+function _toast(msg, type, duree) {
+  duree = duree || 3000;
+  var zone = document.getElementById('toast-zone');
+  if (!zone) {
+    zone = document.createElement('div');
+    zone.id = 'toast-zone';
+    zone.style.cssText =
+      'position:fixed;bottom:20px;right:20px;z-index:9999;' +
+      'display:flex;flex-direction:column;gap:8px;pointer-events:none;';
+    document.body.appendChild(zone);
+  }
+  var t  = document.createElement('div');
+  var bg = { success:'#27AE60', danger:'#C62828', warning:'#F57F17', info:'#1565C0' };
+  t.style.cssText =
+    'background:' + (bg[type] || bg.info) + ';color:#fff;' +
+    'padding:10px 16px;border-radius:8px;font-size:12px;font-weight:600;' +
+    'box-shadow:0 4px 16px rgba(0,0,0,0.2);opacity:0;' +
+    'transition:opacity 0.25s;max-width:260px;pointer-events:none;';
+  t.textContent = msg;
+  zone.appendChild(t);
+  setTimeout(function() { t.style.opacity = '1'; }, 20);
+  setTimeout(function() {
+    t.style.opacity = '0';
+    setTimeout(function() {
+      if (t.parentNode) t.parentNode.removeChild(t);
+    }, 300);
+  }, duree);
+}
+
+
+// ============================================================
+// CHARGER L'APP POST-LOGIN
+// ============================================================
+
+function chargerApp(session) {
+  window._SESSION = session;
+
+  document.getElementById('zone-login').style.display = 'none';
+  document.getElementById('zone-app').style.display   = 'block';
+
+  var elNom = document.getElementById('sidebar-username');
+  if (elNom) elNom.textContent = session.userId || '';
+
+  _afficherBadgeRole(session.role);
+
+  // [N14] Masquer bouton nouvelle entreprise pour VIEWER
+  var btnEnt = document.getElementById('btn-nouvelle-ent');
+  if (btnEnt && session.role === 'VIEWER') btnEnt.style.display = 'none';
+
+  // [N4] Charger menus effectifs puis entreprises + vue
+  _chargerMenusEffectifs(function() {
+    chargerEntreprises();
+    var vueDefaut = (session.role === 'VIEWER') ? 'Lexique' : 'Wizard';
+    showView(vueDefaut);
+  });
+}
+
+
+// ============================================================
+// CHARGER MENUS EFFECTIFS [N4]
+// ============================================================
+
+function _chargerMenusEffectifs(callback) {
+  if (!window._SESSION) { if (callback) callback(); return; }
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      if (!result || !result.ok || !result.menus || result.menus.length === 0) {
+        console.warn('[MIA·PEV] getMenusEffectifs() — fallback local (result KO)');
+        _menusEffectifs = _menusFallbackParRole(window._SESSION.role);
+      } else {
+        _menusEffectifs = result.menus;
+      }
+      _construireSidebarNav(_menusEffectifs);
+      if (callback) callback();
+    })
+    .withFailureHandler(function(err) {
+      console.warn('[MIA·PEV] getMenusEffectifs() — fallback local :', err);
+      _menusEffectifs = _menusFallbackParRole(
+        window._SESSION ? window._SESSION.role : 'USER'
+      );
+      _construireSidebarNav(_menusEffectifs);
+      if (callback) callback();
+    })
+    .getMenusEffectifs(window._SESSION.userId, window._SESSION.token);
+}
+
+function _menusFallbackParRole(role) {
+  return _MENUS_FALLBACK[role] || _MENUS_FALLBACK['USER'];
+}
+
+
+// ============================================================
+// CONSTRUIRE LA SIDEBAR NAV [N7]
+// ============================================================
+
+function _construireSidebarNav(menus) {
+  var navDynamic = document.getElementById('sidebar-nav-dynamic');
+
+  if (navDynamic) {
+    if (!menus || menus.length === 0) {
+      navDynamic.innerHTML =
+        '<div style="padding:10px 16px;font-size:12px;color:#546E7A;">' +
+        'Aucun menu disponible.</div>';
+      return;
+    }
+    var html = '';
+    for (var i = 0; i < menus.length; i++) {
+      var m   = menus[i];
+      var vue = _vuePourMenu(m.id);
+      html += '<a onclick="showView(\'' + _s(vue) + '\')" ' +
+                  'id="nav-' + _s(m.id) + '">';
+      html += '<span class="nav-icon">' + _s(m.icone || '📄') + '</span>';
+      html += '<span>' + _s(m.label) + '</span>';
+      html += '</a>';
+    }
+    navDynamic.innerHTML = html;
+
+  } else {
+    // Sidebar statique — masquage/affichage par id
+    var tousIds = ['wizard','results','lexique','import','export','admin'];
+    var actifs  = {};
+    if (menus) {
+      for (var j = 0; j < menus.length; j++) actifs[menus[j].id] = true;
+    }
+    for (var k = 0; k < tousIds.length; k++) {
+      var linkEl = document.getElementById('nav-' + tousIds[k]);
+      if (!linkEl) continue;
+      linkEl.style.display = actifs[tousIds[k]] ? 'flex' : 'none';
+    }
+  }
+}
+
+function _vuePourMenu(menuId) {
+  return _MENU_VUE_MAP[menuId] || 'Wizard';
+}
+
+
+// ============================================================
+// BADGE RÔLE [N15]
+// ============================================================
+
+function _afficherBadgeRole(role) {
+  var el = document.getElementById('sidebar-role-badge');
+  if (!el) return;
+  var cfg = _ROLE_BADGE_CONFIG[role];
+  if (!cfg) return;
+  var span = document.createElement('span');
+  span.style.cssText =
+    'display:inline-block;padding:2px 10px;border-radius:20px;' +
+    'font-size:10px;font-weight:700;letter-spacing:0.5px;' +
+    'color:' + cfg.color + ';background:' + cfg.bg + ';';
+  span.textContent = cfg.label;
+  el.innerHTML = '';
+  el.appendChild(span);
+}
+
+
+// ============================================================
+// CHANGER DE VUE [N6]
+// V5.1 : bannière lecture seule si _modeTemplate actif
+// ============================================================
+
+function showView(viewName) {
+  _vueActive = viewName;
+
+  var navLinks = document.querySelectorAll(
+    '.sidebar-nav a, #sidebar-nav-dynamic a'
+  );
+  for (var i = 0; i < navLinks.length; i++) {
+    navLinks[i].classList.remove('active');
+  }
+  var navEl = document.getElementById('nav-' + viewName.toLowerCase());
+  if (navEl) navEl.classList.add('active');
+
+  showLoader('Chargement de la vue…');
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      hideLoader();
+      if (!result || !result.ok) {
+        showAlertGlobal(
+          'Vue non disponible : ' + (result ? result.erreur : '?'),
+          'warning'
+        );
+        return;
+      }
+      var container = document.getElementById('vue-container');
+      if (container) {
+        container.innerHTML = result.html; // [XSS-04] Intentional server-rendered view HTML
+
+        // [T4] Bannière lecture seule si on est sur un template
+        if (_modeTemplate) {
+          _afficherBanniereTemplate();
+        }
+      }
+
+      if (viewName === 'Results')     { initResultsView();  }
+      if (viewName === 'Wizard')      { initWizardView();   }
+    })
+    .withFailureHandler(function() {
+      hideLoader();
+      showAlertGlobal('Erreur réseau lors du chargement de la vue.', 'danger');
+    })
+    .getVueHtml(viewName, _SESSION.userId, _SESSION.token);
+}
+
+
+// ============================================================
+// CHARGER LA LISTE DES ENTREPRISES + TEMPLATES
+// [T2][JS-001] Même appel getMesEntreprises() retourne entreprises + templates
+//              _rendreListeTemplates() appelé si disponible (Sidebar.html)
+// ============================================================
+
+function chargerEntreprises() {
+  if (!_SESSION) return;
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      if (!result || !result.ok) {
+        var c = document.getElementById('liste-entreprises');
+        if (c) {
+          c.innerHTML =
+            '<div style="padding:8px 16px;font-size:12px;color:#546E7A;">' +
+            'Aucune entreprise</div>';
+        }
+        return;
+      }
+
+      // ── Rendu section "Mes entreprises" ───────────────────
+      var entreprises = result.entreprises || [];
+
+      // Utiliser la fonction de rendu de Sidebar.html si disponible
+      if (typeof _rendreListeEntreprises === 'function') {
+        _rendreListeEntreprises(entreprises);
+      } else {
+        // Fallback rendu inline (sidebar statique)
+        _rendreEntreprisesInline(entreprises);
+      }
+
+      // ── [T1][JS-001] Rendu section "Entreprises Modèles" ──
+      // Alimenter le cache global templates
+      window._templatesCache = result.templates || [];
+
+      // [JS-001] Appel _rendreListeTemplates() si disponible dans Sidebar.html
+      if (typeof _rendreListeTemplates === 'function') {
+        _rendreListeTemplates(window._templatesCache);
+      }
+
+      // Sélectionner la première entreprise si aucune active
+      // (ne pas auto-sélectionner un template)
+      if (!_codeEntrepriseActif && entreprises.length > 0) {
+        switchEntreprise(entreprises[0].code);
+      }
+    })
+    .withFailureHandler(function() {
+      var c = document.getElementById('liste-entreprises');
+      if (c) {
+        c.innerHTML =
+          '<div style="padding:8px 16px;font-size:12px;color:#E74C3C;">' +
+          'Erreur de chargement</div>';
+      }
+    })
+    .getMesEntreprises(_SESSION.userId, _SESSION.token);
+}
+
+
+// ── Fallback rendu entreprises inline (si Sidebar.html statique) ──
+
+function _rendreEntreprisesInline(entreprises) {
+  var container = document.getElementById('liste-entreprises');
+  if (!container) return;
+
+  if (!entreprises || entreprises.length === 0) {
+    container.innerHTML =
+      '<div style="padding:8px 16px;font-size:12px;color:#546E7A;">' +
+      'Aucune entreprise</div>';
+    return;
+  }
+
+  var html = '';
+  for (var i = 0; i < entreprises.length; i++) {
+    var e      = entreprises[i];
+    var active = (e.code === _codeEntrepriseActif) ? 'active' : '';
+
+    var scouleur = '#78909C';
+    if (e.statut === 'DONE')     scouleur = '#27AE60';
+    if (e.statut === 'ERREUR')   scouleur = '#E74C3C';
+    if (e.statut === 'EN_COURS') scouleur = '#F57F17';
+
+    html +=
+      '<div class="ent-item ' + active + '" ' +
+           'onclick="switchEntreprise(\'' + _s(e.code) + '\')">' +
+        '<div style="flex:1;">' +
+          '<div style="font-size:12px;font-weight:600;">' +
+            _s(e.nom) +
+          '</div>' +
+          '<div class="ent-code">' +
+            _s(e.code) + ' · Ét.' + _s(String(e.etape || 1)) + '/7' +
+            ' <span style="color:' + scouleur + ';font-size:10px;" ' +
+                  'title="' + _s(e.statut || '') + '">●</span>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+  }
+  container.innerHTML = html;
+}
+
+
+// ============================================================
+// SWITCH D'ENTREPRISE ACTIVE
+// [N5] Guard anti-reload
+// [N1] Debounce 300ms
+// [T3] Détecte TPL-xxx → mode lecture seule template
+// ============================================================
+
+var _switchDebounceTimer = null;
+
+function switchEntreprise(code) {
+  if (!_SESSION) return;
+  if (code === _codeEntrepriseActif) return;
+
+  if (_switchDebounceTimer) clearTimeout(_switchDebounceTimer);
+  _switchDebounceTimer = setTimeout(function() {
+    _switchDebounceTimer = null;
+    _doSwitchEntreprise(code);
+  }, 300);
+}
+
+// [T5] Gère le flag lectureSeule retourné par setCodeEntreprise()
+function _doSwitchEntreprise(code) {
+  google.script.run
+    .withSuccessHandler(function(result) {
+      if (!result || !result.ok) {
+        showAlertGlobal(
+          'Impossible de sélectionner cette entreprise.', 'warning'
+        );
+        return;
+      }
+
+      _codeEntrepriseActif = code;
+
+      // [T4] Mettre à jour le flag mode template
+      _modeTemplate = result.lectureSeule === true;
+
+      // Rafraîchir les items actifs dans les deux listes
+      chargerEntreprises();
+
+      // Rafraîchir la vue si elle dépend de l'entreprise
+      var vuesEntreprise = ['Wizard', 'Results', 'ImportWizard', 'ImportModal'];
+      if (vuesEntreprise.indexOf(_vueActive) !== -1) {
+        // Si on passe en mode template → forcer Results (aperçu)
+        if (_modeTemplate) {
+          showView('Results');
+        } else {
+          showView(_vueActive);
+        }
+      }
+
+      var msg = _modeTemplate
+        ? 'Aperçu lecture seule — ' + code
+        : 'Entreprise sélectionnée';
+      _toast(msg, _modeTemplate ? 'warning' : 'info', 2500);
+    })
+    .withFailureHandler(function() {
+      showAlertGlobal('Erreur réseau lors du switch d\'entreprise.', 'danger');
+    })
+    .setCodeEntreprise(_SESSION.userId, _SESSION.token, code);
+}
+
+
+// ============================================================
+// CRÉER UNE NOUVELLE ENTREPRISE [N14]
+// ============================================================
+
+function nouvelleEntreprise() {
+  if (!_SESSION) return;
+
+  if (_SESSION.role === 'VIEWER') {
+    showAlertGlobal(
+      'Votre rôle VIEWER ne permet pas de créer des entreprises.',
+      'warning'
+    );
+    return;
+  }
+
+  showLoader('Création en cours…');
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      hideLoader();
+      if (!result || !result.ok) {
+        showAlertGlobal(
+          result ? result.erreur : 'Erreur lors de la création.',
+          'danger'
+        );
+        return;
+      }
+      // Quitter le mode template si on crée une nouvelle entreprise
+      _modeTemplate        = false;
+      _codeEntrepriseActif = result.codeEntreprise;
+      chargerEntreprises();
+      showView('Wizard');
+    })
+    .withFailureHandler(function() {
+      hideLoader();
+      showAlertGlobal('Erreur réseau lors de la création.', 'danger');
+    })
+    .creerNouvelleEntreprise(_SESSION.userId, _SESSION.token);
+}
+
+
+// ============================================================
+// BARRE DE PROGRESSION CALCUL
+// ============================================================
+
+function updateProgressBar(progression) {
+  var bar   = document.getElementById('progress-bar');
+  var label = document.getElementById('progress-label');
+  var pct   = document.getElementById('progress-pct');
+
+  if (!bar) return;
+
+  var etape       = progression.etape  || 0;
+  var total       = progression.total  || 5;
+  var statut      = progression.statut || '';
+  var lbl         = progression.label  || '';
+  var pourcentage = Math.round(etape / total * 100);
+
+  bar.style.width = pourcentage + '%';
+  bar.setAttribute('aria-valuenow', pourcentage);
+
+  if (pct)   pct.textContent   = pourcentage + '%';
+  if (label) label.textContent = lbl;
+
+  bar.className = 'progress-fill';
+  if (statut === 'DONE')    bar.classList.add('progress-done');
+  if (statut === 'ERREUR')  bar.classList.add('progress-error');
+  if (statut === 'TIMEOUT') bar.classList.add('progress-timeout');
+}
+
+
+// ============================================================
+// POLLING DU CALCUL
+// ============================================================
+
+function pollCalcul() {
+  if (!_SESSION || !_codeEntrepriseActif) return;
+
+  google.script.run
+    .withSuccessHandler(function(progression) {
+      updateProgressBar(progression);
+      var statut = progression.statut;
+
+      if (statut === 'DONE') {
+        clearInterval(_pollTimer);
+        _pollTimer = null;
+        showAlertGlobal('Calcul terminé avec succès !', 'success');
+        setTimeout(function() { showView('Results'); }, 1200);
+        return;
+      }
+      if (statut === 'ERREUR') {
+        clearInterval(_pollTimer);
+        _pollTimer = null;
+        showAlertGlobal(
+          'Erreur lors du calcul : ' + (progression.label || ''),
+          'danger'
+        );
+        return;
+      }
+      if (statut === 'TIMEOUT') {
+        clearInterval(_pollTimer);
+        _pollTimer = null;
+        showAlertGlobal(
+          'Calcul interrompu après 5 minutes. Réessayez ou contactez l\'administrateur.',
+          'warning'
+        );
+        return;
+      }
+    })
+    .withFailureHandler(function() {
+      console.warn('[MIA·PEV] pollCalcul() — erreur réseau isolée, réessai prochain tick');
+    })
+    .getProgressCalcul(_SESSION.userId, _codeEntrepriseActif);
+}
+
+
+// ============================================================
+// DÉMARRER LE CALCUL + POLLING [N3]
+// V5.1 : bloqué en mode template
+// ============================================================
+
+function demarrerCalcul() {
+  if (!_SESSION || !_codeEntrepriseActif) return;
+
+  // [T4] Bloquer le calcul sur un template
+  if (_modeTemplate) {
+    showAlertGlobal(
+      'Lecture seule — dupliquez ce modèle pour lancer un calcul.',
+      'warning'
+    );
+    return;
+  }
+
+  if (_pollTimer) {
+    clearInterval(_pollTimer);
+    _pollTimer = null;
+  }
+
+  showLoader('Lancement du calcul…');
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      hideLoader();
+      if (!result || !result.ok) {
+        showAlertGlobal(
+          result ? result.erreur : 'Erreur de lancement.',
+          'danger'
+        );
+        return;
+      }
+      _pollTimer = setInterval(pollCalcul, 2000);
+    })
+    .withFailureHandler(function() {
+      hideLoader();
+      showAlertGlobal('Erreur réseau lors du lancement du calcul.', 'danger');
+    })
+    .lancerCalculWizard(_SESSION.userId, _SESSION.token, _codeEntrepriseActif);
+}
+
+
+// ============================================================
+// INIT WIZARD VIEW
+// V5.1 : bloqué + message en mode template
+// ============================================================
+
+function initWizardView() {
+  if (!_SESSION || !_codeEntrepriseActif) return;
+
+  // [T4] En mode template, rediriger vers Results
+  if (_modeTemplate) {
+    showView('Results');
+    return;
+  }
+
+  google.script.run
+    .withSuccessHandler(function(etat) {
+      if (!etat || !etat.ok) return;
+      _renderWizardStepper(etat);
+    })
+    .withFailureHandler(function() {
+      console.warn('[MIA·PEV] initWizardView() — getEtatParcours() a échoué');
+    })
+    .getEtatParcours(_SESSION.userId, _SESSION.token, _codeEntrepriseActif);
+}
+
+
+// ============================================================
+// INIT RESULTS VIEW
+// [T6] Passe le bon userId — SYSTEM_TEMPLATES pour les templates
+// ============================================================
+
+function initResultsView() {
+  if (!_SESSION || !_codeEntrepriseActif) return;
+
+  showLoader('Chargement des résultats…');
+
+  google.script.run
+    .withSuccessHandler(function(data) {
+      hideLoader();
+      if (!data || !data.ok) {
+        var msgErreur = _modeTemplate
+          ? 'Données du modèle non disponibles.'
+          : 'Résultats non disponibles. Lancez d\'abord le calcul.';
+        showAlertGlobal(msgErreur, 'warning');
+        return;
+      }
+
+      // [N12] Guard typeof
+      if (typeof renderResults === 'function') {
+        renderResults(data);
+        // [T4] Bannière lecture seule après rendu
+        if (_modeTemplate) {
+          _afficherBanniereTemplate();
+        }
+      } else {
+        console.warn('[MIA·PEV] renderResults() non disponible');
+        showAlertGlobal('Erreur d\'affichage. Rechargez la vue.', 'danger');
+      }
+    })
+    .withFailureHandler(function() {
+      hideLoader();
+      showAlertGlobal('Erreur de chargement des résultats.', 'danger');
+    })
+    // [T6] getSyntheseComplete accepte SYSTEM_TEMPLATES via SERVICES.gs
+    .getSyntheseComplete(_SESSION.userId, _SESSION.token, _codeEntrepriseActif);
+}
+
+
+// ============================================================
+// [T4] BANNIÈRE LECTURE SEULE TEMPLATE
+// ============================================================
+
+function _afficherBanniereTemplate() {
+  var container = document.getElementById('vue-container');
+  if (!container) return;
+
+  // Ne pas dupliquer si déjà présente
+  if (document.getElementById('banniere-template')) return;
+
+  // Retrouver les métadonnées du template actif
+  var meta = null;
+  if (window._templatesCache) {
+    for (var i = 0; i < window._templatesCache.length; i++) {
+      if (window._templatesCache[i].code === _codeEntrepriseActif) {
+        meta = window._templatesCache[i];
+        break;
+      }
+    }
+  }
+
+  var nomTemplate = meta ? meta.nom : _codeEntrepriseActif;
+  var icone       = meta ? (meta.icone || '📊') : '📊';
+
+  var banner = document.createElement('div');
+  banner.id  = 'banniere-template';
+  banner.style.cssText =
+    'background:linear-gradient(135deg,#1565C0,#0288D1);' +
+    'color:#fff;padding:12px 20px;border-radius:8px;margin-bottom:16px;' +
+    'display:flex;align-items:center;justify-content:space-between;' +
+    'flex-wrap:wrap;gap:10px;';
+
+  var txtDiv = document.createElement('div');
+  txtDiv.style.cssText = 'display:flex;align-items:center;gap:10px;';
+
+  var iconeSpan = document.createElement('span');
+  iconeSpan.textContent = icone;
+  iconeSpan.style.fontSize = '20px';
+
+  var textSpan = document.createElement('span');
+  textSpan.style.cssText = 'font-size:13px;font-weight:600;';
+  textSpan.textContent =
+    '👁 Aperçu lecture seule — ' + nomTemplate +
+    ' · Dupliquez pour travailler sur vos propres données';
+
+  txtDiv.appendChild(iconeSpan);
+  txtDiv.appendChild(textSpan);
+
+  var btnDiv = document.createElement('div');
+  btnDiv.style.cssText = 'display:flex;gap:8px;flex-shrink:0;';
+
+  var btnDup = document.createElement('button');
+  btnDup.className   = 'btn btn-sm';
+  btnDup.style.cssText =
+    'background:rgba(255,255,255,0.2);color:#fff;' +
+    'border:1px solid rgba(255,255,255,0.4);';
+  btnDup.textContent = '📄 Dupliquer ce modèle';
+  btnDup.onclick     = function() {
+    if (typeof ouvrirModalTemplate === 'function') {
+      ouvrirModalTemplate(_codeEntrepriseActif);
+    }
+  };
+
+  var btnQuitter = document.createElement('button');
+  btnQuitter.className   = 'btn btn-sm';
+  btnQuitter.style.cssText =
+    'background:rgba(255,255,255,0.1);color:rgba(255,255,255,0.8);' +
+    'border:1px solid rgba(255,255,255,0.2);';
+  btnQuitter.textContent = '✕ Quitter l\'aperçu';
+  btnQuitter.onclick     = function() {
+    _quitterModeTemplate();
+  };
+
+  btnDiv.appendChild(btnDup);
+  btnDiv.appendChild(btnQuitter);
+  banner.appendChild(txtDiv);
+  banner.appendChild(btnDiv);
+
+  container.insertBefore(banner, container.firstChild);
+}
+
+// Quitter le mode aperçu template → revenir sur la première entreprise user
+function _quitterModeTemplate() {
+  _modeTemplate        = false;
+  _codeEntrepriseActif = null;
+
+  var items = document.querySelectorAll('.template-item');
+  for (var i = 0; i < items.length; i++) {
+    items[i].classList.remove('active');
+  }
+
+  chargerEntreprises();
+  showView('Wizard');
+  _toast('Retour à vos entreprises', 'info', 2000);
+}
+
+
+// ============================================================
+// RENDER WIZARD STEPPER [N11]
+// [T8] V5 — 7 étapes
+// ============================================================
+
+function _renderWizardStepper(etat) {
+  var stepper = document.getElementById('wizard-stepper');
+  if (!stepper) return;
+
+  var total = etat.total || 7; // V5 = 7 étapes
+
+  var html = '';
+  for (var n = 1; n <= total; n++) {
+    var isDone   = etat.etapesValidees && etat.etapesValidees.indexOf(n) !== -1;
+    var isActive = etat.etapeCourante === n;
+    var cls      = isDone ? 'done' : (isActive ? 'active' : '');
+
+    html +=
+      '<div class="step-circle ' + cls + '" ' +
+           'title="' + _s(ETAPES_LABELS[n] || '') + '">' +
+        (isDone ? '✓' : n) +
+      '</div>';
+
+    if (n < total) {
+      html += '<div class="line' + (isDone ? ' done' : '') + '"></div>';
+    }
+  }
+  stepper.innerHTML = html;
+}
+
+
+// ============================================================
+// DÉCONNEXION [N3]
+// [T7] Nettoie _modeTemplate + _templatesCache
+// ============================================================
+
+function deconnexion() {
+  if (!_SESSION) { location.reload(); return; }
+
+  google.script.run
+    .withSuccessHandler(function() {
+      window._SESSION        = null;
+      _codeEntrepriseActif   = null;
+      _menusEffectifs        = [];
+      _vueActive             = 'Wizard';
+      _modeTemplate          = false;          // [T7]
+      window._templatesCache = [];             // [T7]
+
+      if (_pollTimer) {
+        clearInterval(_pollTimer);
+        _pollTimer = null;
+      }
+      location.reload();
+    })
+    .withFailureHandler(function() {
+      location.reload();
+    })
+    .logout(_SESSION.userId, _SESSION.token);
+}
+
+
+// ============================================================
+// HELPERS UI
+// ============================================================
+
+function showLoader(msg) {
+  var loader = document.getElementById('global-loader');
+  if (!loader) return;
+  var msgEl = document.getElementById('loader-msg');
+  if (msgEl) msgEl.textContent = msg || 'Chargement…';
+  loader.classList.remove('hidden');
+}
+
+function hideLoader() {
+  var loader = document.getElementById('global-loader');
+  if (loader) loader.classList.add('hidden');
+}
+
+
+// ============================================================
+// _s [N10] — XSS helper global (now defined at top of script)
+// ============================================================
+
+// Alias global pour Admin.html et autres fragments
+window._esc = _s;
+</script>

@@ -1,0 +1,856 @@
+<!-- ============================================================
+     Wizard.html — MIA·PEV V5.1 — 6-step valuation wizard
+     Fragment pur — inclus via include('Wizard') dans App.html
+     ES5 strict — aucun let/const/arrow function/template literal
+
+     XSS SECURITY HARDENING — 2026-03-06 :
+       [WZ-XSS-01] _s() HTML escape helper added at top of <script>
+       [WZ-XSS-02] result.erreur, result.detail from server → _s() before innerHTML (6 locations)
+       [WZ-XSS-03] Drive URLs (result.url) → _s() + https:// protocol validation + rel="noopener"
+       [WZ-XSS-04] Livrables table: l.type, l.date, l.url → _s() escape
+       [WZ-XSS-05] Step validation messages with dynamic parts → _s()
+       [WZ-XSS-06] WACC preview numeric values → _s() for defense-in-depth
+       [WZ-XSS-07] Result fourchette values → _s() in innerHTML context
+       [WZ-XSS-08] Score fiabilité badge → _s() on numeric display
+       [WZ-XSS-09] saveHypotheses result.erreur → _s()
+       [WZ-XSS-10] getSyntheseComplete dynamic data → _s()
+       Total: 28+ XSS injection points secured
+     ============================================================ -->
+<div class="large-container" style="padding-top:20px;padding-bottom:40px;">
+
+  <!-- En-tête -->
+  <div class="flex-between mb-16">
+    <div>
+      <h2 style="font-size:20px;font-weight:700;color:#263238;">📊 Wizard de valorisation</h2>
+      <div class="text-muted">MIA·PEV V5.1 — Parcours guidé en 6 étapes</div>
+    </div>
+    <button class="btn btn-outline btn-sm" onclick="rafraichirWizard()">↻ Rafraîchir</button>
+  </div>
+
+  <!-- ── STEPPER ─────────────────────────────────────────────── -->
+  <div id="wizard-stepper" class="wizard-stepper" style="display:flex;align-items:center;justify-content:center;margin-bottom:28px;flex-wrap:wrap;gap:0;">
+  </div>
+
+  <!-- ════════════════════════════════════════════════════════════
+       ÉTAPE 1 — Identification de l'entreprise
+  ══════════════════════════════════════════════════════════════ -->
+  <div id="wizard-etape-1" class="wizard-step-panel">
+    <div class="card">
+      <div class="card-title">🏢 Identification de l'entreprise</div>
+      <div class="row">
+        <div class="col-md-6">
+          <div class="form-group">
+            <label>Nom de l'entreprise *</label>
+            <input type="text" id="wz-nom" placeholder="Ex : Société Financière du Bénin">
+          </div>
+        </div>
+        <div class="col-md-3">
+          <div class="form-group">
+            <label>Secteur *</label>
+            <select id="wz-secteur">
+              <option value="">— Sélectionner —</option>
+              <option value="FinTech">FinTech</option>
+              <option value="Agro-industrie">Agro-industrie</option>
+              <option value="Logistique">Logistique</option>
+              <option value="Santé">Santé</option>
+              <option value="Commerce">Commerce</option>
+              <option value="BTP">BTP</option>
+              <option value="Énergie">Énergie</option>
+              <option value="Télécoms">Télécoms</option>
+              <option value="Assurance">Assurance</option>
+              <option value="Autre">Autre</option>
+            </select>
+          </div>
+        </div>
+        <div class="col-md-3">
+          <div class="form-group">
+            <label>Pays *</label>
+            <select id="wz-pays">
+              <option value="">— Sélectionner —</option>
+              <option value="Bénin">Bénin</option>
+              <option value="Sénégal">Sénégal</option>
+              <option value="Côte d'Ivoire">Côte d'Ivoire</option>
+              <option value="Togo">Togo</option>
+              <option value="Cameroun">Cameroun</option>
+              <option value="Mali">Mali</option>
+              <option value="Burkina Faso">Burkina Faso</option>
+              <option value="Niger">Niger</option>
+              <option value="Guinée">Guinée</option>
+              <option value="Autre">Autre</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="row">
+        <div class="col-md-3">
+          <div class="form-group">
+            <label>Ville</label>
+            <input type="text" id="wz-ville" placeholder="Cotonou">
+          </div>
+        </div>
+        <div class="col-md-3">
+          <div class="form-group">
+            <label>Nombre d'employés</label>
+            <input type="number" id="wz-employes" min="0" placeholder="150">
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="form-group">
+            <label>Description de l'activité</label>
+            <textarea id="wz-description" rows="3" placeholder="Décrivez brièvement l'activité principale de l'entreprise…"></textarea>
+          </div>
+        </div>
+      </div>
+      <div id="wz-etape1-msg" style="margin-top:8px;"></div>
+      <div class="flex-between mt-16">
+        <div></div>
+        <button class="btn btn-primary" onclick="allerEtapeClient(2)">Suivant →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════════════════════════
+       ÉTAPE 2 — Données financières historiques
+  ══════════════════════════════════════════════════════════════ -->
+  <div id="wizard-etape-2" class="wizard-step-panel hidden">
+    <div class="card">
+      <div class="card-title">📈 Données financières historiques</div>
+      <div class="alert alert-info" style="margin-bottom:16px;">
+        Renseignez au minimum <strong>3 années</strong> de données financières.
+        Les montants sont exprimés en <strong>millions XOF</strong>.
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="table-styled" id="wz-table-financiere">
+          <thead>
+            <tr>
+              <th>Année</th>
+              <th>CA (M XOF)</th>
+              <th>EBITDA (M XOF)</th>
+              <th>Résultat Net (M XOF)</th>
+              <th>FCF (M XOF)</th>
+              <th>Total Bilan (M XOF)</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="wz-tbody-financier">
+          </tbody>
+        </table>
+      </div>
+      <button class="btn btn-outline btn-sm mt-8" onclick="_ajouterAnneeFinanciere()">+ Ajouter une année</button>
+      <div id="wz-etape2-msg" style="margin-top:8px;"></div>
+      <div class="flex-between mt-16">
+        <button class="btn btn-text" onclick="allerEtapeClient(1)">← Précédent</button>
+        <button class="btn btn-primary" onclick="allerEtapeClient(3)">Suivant →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════════════════════════
+       ÉTAPE 3 — Hypothèses WACC
+  ══════════════════════════════════════════════════════════════ -->
+  <div id="wizard-etape-3" class="wizard-step-panel hidden">
+    <div class="card">
+      <div class="card-title">⚖️ Hypothèses WACC</div>
+      <div class="row">
+        <!-- Colonne gauche : paramètres -->
+        <div class="col-md-7">
+          <div class="row">
+            <div class="col-md-4">
+              <div class="form-group">
+                <label>Rf (taux sans risque)</label>
+                <input type="number" id="wz-rf" step="0.001" value="0.038" oninput="majDsurv();_previewWACC()">
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="form-group">
+                <label>Rm (prime de marché)</label>
+                <input type="number" id="wz-rm" step="0.001" value="0.065" oninput="_previewWACC()">
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="form-group">
+                <label>Beta</label>
+                <input type="number" id="wz-beta" step="0.01" value="1.10" oninput="_previewWACC()">
+              </div>
+            </div>
+          </div>
+          <div class="row">
+            <div class="col-md-4">
+              <div class="form-group">
+                <label>Rp (prime risque pays)</label>
+                <input type="number" id="wz-rp" step="0.001" value="0.028" oninput="_previewWACC()">
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="form-group">
+                <label>Kd (coût dette)</label>
+                <input type="number" id="wz-kd" step="0.001" value="0.09" oninput="_previewWACC()">
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="form-group">
+                <label>IS (impôt)</label>
+                <input type="number" id="wz-is" step="0.01" value="0.30" oninput="_previewWACC()">
+              </div>
+            </div>
+          </div>
+          <div class="row">
+            <div class="col-md-4">
+              <div class="form-group">
+                <label>E/V (fonds propres / valeur)</label>
+                <input type="number" id="wz-esurv" step="0.01" value="0.70" oninput="majDsurv();_previewWACC()">
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="form-group">
+                <label>D/V (dette / valeur)</label>
+                <input type="number" id="wz-dsurv" step="0.01" value="0.30" readonly style="background:#F5F7FA;">
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="form-group">
+                <label>gLt (taux croissance long terme)</label>
+                <input type="number" id="wz-glt" step="0.001" value="0.03" oninput="_previewWACC()">
+              </div>
+            </div>
+          </div>
+          <div id="wz-etape3-msg" style="margin-top:8px;"></div>
+        </div>
+        <!-- Colonne droite : aperçu WACC live -->
+        <div class="col-md-5">
+          <div id="wz-wacc-preview" style="background:#F5F9FF;border:1px solid #BBDEFB;border-radius:10px;padding:20px;position:sticky;top:20px;">
+            <div style="font-size:12px;color:#78909C;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:12px;">Aperçu WACC</div>
+            <div id="wz-preview-ke" style="font-size:14px;margin-bottom:6px;">Ke = —</div>
+            <div id="wz-preview-kdnet" style="font-size:14px;margin-bottom:6px;">Kd net = —</div>
+            <div id="wz-preview-wacc" style="font-size:22px;font-weight:700;color:#1565C0;margin-top:12px;">WACC = —</div>
+            <div id="wz-preview-evdvg" style="font-size:13px;color:#78909C;margin-top:6px;">E/V + D/V = —</div>
+          </div>
+        </div>
+      </div>
+      <div class="flex-between mt-16">
+        <button class="btn btn-text" onclick="allerEtapeClient(2)">← Précédent</button>
+        <button class="btn btn-primary" onclick="allerEtapeClient(4)">Suivant →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════════════════════════
+       ÉTAPE 4 — Lancement du calcul
+  ══════════════════════════════════════════════════════════════ -->
+  <div id="wizard-etape-4" class="wizard-step-panel hidden">
+    <div class="card" style="text-align:center;padding:40px;">
+      <div style="font-size:48px;margin-bottom:16px;">🚀</div>
+      <div style="font-size:18px;font-weight:700;color:#263238;margin-bottom:8px;">Lancement du calcul de valorisation</div>
+      <div class="text-muted" style="margin-bottom:24px;">
+        Toutes les données sont prêtes. Cliquez pour lancer le DCF et les valorisations par multiples.
+      </div>
+      <div id="wz-calcul-progress" class="hidden" style="max-width:400px;margin:0 auto 20px;">
+        <div style="background:#ECEFF1;border-radius:8px;height:12px;overflow:hidden;">
+          <div id="wz-calcul-bar" style="width:0%;height:100%;background:#1565C0;border-radius:8px;transition:width 0.5s;"></div>
+        </div>
+        <div id="wz-calcul-label" class="text-muted mt-8">Préparation…</div>
+      </div>
+      <div id="wz-etape4-msg" style="margin-top:12px;"></div>
+      <button class="btn btn-primary" id="wz-btn-calcul" onclick="lancerCalculDepuisWizard()">
+        🚀 Lancer le calcul
+      </button>
+      <div class="flex-between mt-24" style="text-align:left;">
+        <button class="btn btn-text" onclick="allerEtapeClient(3)">← Précédent</button>
+        <div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════════════════════════
+       ÉTAPE 5 — Aperçu des résultats
+  ══════════════════════════════════════════════════════════════ -->
+  <div id="wizard-etape-5" class="wizard-step-panel hidden">
+    <div class="card">
+      <div class="card-title">📊 Aperçu des résultats</div>
+      <div class="row" style="margin-bottom:16px;">
+        <div class="col-md-4">
+          <div style="background:#E3F2FD;border-radius:10px;padding:16px;text-align:center;">
+            <div class="text-muted" style="font-size:11px;">FOURCHETTE BASSE</div>
+            <div id="wz-res-bas" style="font-size:22px;font-weight:700;color:#1565C0;">—</div>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div style="background:#E8F5E9;border-radius:10px;padding:16px;text-align:center;">
+            <div class="text-muted" style="font-size:11px;">VALEUR DCF</div>
+            <div id="wz-res-dcf" style="font-size:22px;font-weight:700;color:#27AE60;">—</div>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div style="background:#FFF8E1;border-radius:10px;padding:16px;text-align:center;">
+            <div class="text-muted" style="font-size:11px;">FOURCHETTE HAUTE</div>
+            <div id="wz-res-haut" style="font-size:22px;font-weight:700;color:#E65100;">—</div>
+          </div>
+        </div>
+      </div>
+      <div style="text-align:center;margin-bottom:16px;">
+        <div id="wz-res-fourchette" style="font-size:24px;font-weight:700;color:#1565C0;">—</div>
+        <div id="wz-res-score" style="margin-top:8px;"></div>
+      </div>
+      <div id="wz-etape5-detail"></div>
+      <div id="wz-etape5-msg" style="margin-top:8px;"></div>
+      <div class="flex-between mt-16">
+        <button class="btn btn-text" onclick="allerEtapeClient(4)">← Précédent</button>
+        <button class="btn btn-primary" onclick="allerEtapeClient(6)">Suivant →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════════════════════════
+       ÉTAPE 6 — Export & Livrables
+  ══════════════════════════════════════════════════════════════ -->
+  <div id="wizard-etape-6" class="wizard-step-panel hidden">
+    <div class="card">
+      <div class="card-title">📤 Export &amp; Livrables</div>
+      <div class="row" style="margin-bottom:16px;">
+        <div class="col-md-6">
+          <button class="btn btn-primary" onclick="exporterRapportComplet()" style="width:100%;margin-bottom:8px;">
+            📄 Rapport complet (PDF)
+          </button>
+          <div class="text-muted" style="font-size:12px;margin-bottom:12px;">
+            Génère le rapport de valorisation complet avec DCF, multiples, WACC et synthèse.
+          </div>
+          <div id="wz-export-pdf-msg" style="margin-top:4px;"></div>
+        </div>
+        <div class="col-md-6">
+          <div style="margin-bottom:12px;">
+            <button class="btn btn-outline btn-sm" onclick="exporterSection('dcf')" style="margin-right:4px;margin-bottom:4px;">DCF</button>
+            <button class="btn btn-outline btn-sm" onclick="exporterSection('multiples')" style="margin-right:4px;margin-bottom:4px;">Multiples</button>
+            <button class="btn btn-outline btn-sm" onclick="exporterSection('wacc')" style="margin-right:4px;margin-bottom:4px;">WACC</button>
+            <button class="btn btn-outline btn-sm" onclick="exporterSection('synthese')" style="margin-bottom:4px;">Synthèse</button>
+          </div>
+          <div id="wz-export-section-msg" style="margin-top:4px;"></div>
+        </div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px;">
+      <div class="card-title">📁 Livrables sur Drive</div>
+      <div id="wz-livrables-container">
+        <div class="text-muted">Chargement des livrables…</div>
+      </div>
+    </div>
+    <div class="flex-between mt-16">
+      <button class="btn btn-text" onclick="allerEtapeClient(5)">← Précédent</button>
+      <button class="btn btn-success" onclick="_terminerWizard()">✅ Terminer</button>
+    </div>
+  </div>
+
+</div>
+
+<!-- ── STYLES ──────────────────────────────────────────────── -->
+<style>
+.wizard-step-panel.hidden { display: none; }
+
+.wizard-stepper .step-circle {
+  width:36px;height:36px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-size:13px;font-weight:700;color:#78909C;
+  background:#ECEFF1;border:2px solid #CFD8DC;
+  transition:all 0.3s;flex-shrink:0;
+}
+.wizard-stepper .step-circle.active {
+  background:#1565C0;color:#fff;border-color:#1565C0;
+  box-shadow:0 2px 8px rgba(21,101,192,0.3);
+}
+.wizard-stepper .step-circle.done {
+  background:#27AE60;color:#fff;border-color:#27AE60;
+}
+.wizard-stepper .line {
+  height:2px;width:40px;background:#CFD8DC;transition:background 0.3s;
+}
+.wizard-stepper .line.done { background:#27AE60; }
+</style>
+
+<!-- ── SCRIPT ──────────────────────────────────────────────── -->
+<script>
+// ── [WZ-XSS-01] XSS Escape Helper ────────────────────────────
+// _s() — MUST be used on ALL dynamic data before innerHTML injection.
+// Never trust data from google.script.run responses.
+function _s(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+// ── État local ────────────────────────────────────────────────
+var _wzEtapeActive = 1;
+var _wzAnneesFinancieres = [];
+var _wzCalculEnCours = false;
+
+// ── Init ──────────────────────────────────────────────────────
+(function() {
+  _afficherEtape(1);
+  _initAnneesFinancieres();
+  _previewWACC();
+})();
+
+// ── Navigation étapes ────────────────────────────────────────
+function _afficherEtape(n) {
+  _wzEtapeActive = n;
+  for (var i = 1; i <= 6; i++) {
+    var panel = document.getElementById('wizard-etape-' + i);
+    if (panel) {
+      if (i === n) {
+        panel.classList.remove('hidden');
+      } else {
+        panel.classList.add('hidden');
+      }
+    }
+  }
+}
+
+function allerEtapeClient(n) {
+  if (n < 1 || n > 6) return;
+  if (n > _wzEtapeActive) {
+    _appelValiderEtape(_wzEtapeActive, function(ok) {
+      if (ok) {
+        _afficherEtape(n);
+        if (n === 5) _chargerApercuEtape5();
+        if (n === 6) chargerLivrables();
+      }
+    });
+  } else {
+    _afficherEtape(n);
+  }
+}
+
+function validerEtapeActive(numEtape) {
+  _appelValiderEtape(numEtape, function() {});
+}
+
+function _appelValiderEtape(numEtape, callback) {
+  if (!window._SESSION || !_codeEntrepriseActif) {
+    if (callback) callback(false);
+    return;
+  }
+
+  var donnees = _collecterDonneesEtape(numEtape);
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      if (!result || !result.ok) {
+        var msgEl = document.getElementById('wz-etape' + numEtape + '-msg');
+        if (msgEl) {
+          // [WZ-XSS-02] result.erreur and result.detail from server → _s()
+          var errMsg = _s(result ? result.erreur : 'Erreur de validation');
+          var errDetail = (result && result.detail) ? ' — ' + _s(result.detail) : '';
+          msgEl.innerHTML = '<div class="alert alert-warning">' + errMsg + errDetail + '</div>';
+        }
+        if (callback) callback(false);
+        return;
+      }
+      _sauvegarderEtape(numEtape, donnees, function(saveOk) {
+        if (callback) callback(saveOk);
+      });
+    })
+    .withFailureHandler(function() {
+      var msgEl = document.getElementById('wz-etape' + numEtape + '-msg');
+      if (msgEl) {
+        msgEl.innerHTML = '<div class="alert alert-danger">Erreur réseau.</div>';
+      }
+      if (callback) callback(false);
+    })
+    .validerEtape(window._SESSION.userId, window._SESSION.token, _codeEntrepriseActif, numEtape);
+}
+
+function _collecterDonneesEtape(n) {
+  if (n === 1) {
+    return {
+      nom: document.getElementById('wz-nom').value,
+      secteur: document.getElementById('wz-secteur').value,
+      pays: document.getElementById('wz-pays').value,
+      ville: document.getElementById('wz-ville').value,
+      employes: document.getElementById('wz-employes').value,
+      description: document.getElementById('wz-description').value
+    };
+  }
+  if (n === 2) {
+    return { annees: _wzAnneesFinancieres };
+  }
+  if (n === 3) {
+    return {
+      rf: document.getElementById('wz-rf').value,
+      rm: document.getElementById('wz-rm').value,
+      beta: document.getElementById('wz-beta').value,
+      rp: document.getElementById('wz-rp').value,
+      kd: document.getElementById('wz-kd').value,
+      is: document.getElementById('wz-is').value,
+      esurv: document.getElementById('wz-esurv').value,
+      dsurv: document.getElementById('wz-dsurv').value,
+      gLt: document.getElementById('wz-glt').value
+    };
+  }
+  return {};
+}
+
+function _sauvegarderEtape(n, donnees, callback) {
+  if (!window._SESSION || !_codeEntrepriseActif) {
+    if (callback) callback(false);
+    return;
+  }
+
+  if (n === 1) {
+    google.script.run
+      .withSuccessHandler(function(result) {
+        if (!result || !result.ok) {
+          var msgEl = document.getElementById('wz-etape1-msg');
+          if (msgEl) {
+            // [WZ-XSS-02] result.erreur from server → _s()
+            msgEl.innerHTML = '<div class="alert alert-danger">' + _s(result ? result.erreur : 'Erreur') + '</div>';
+          }
+          if (callback) callback(false);
+          return;
+        }
+        if (callback) callback(true);
+      })
+      .withFailureHandler(function() {
+        if (callback) callback(false);
+      })
+      .saveFicheEntreprise(window._SESSION.userId, window._SESSION.token, _codeEntrepriseActif, donnees);
+  } else if (n === 3) {
+    google.script.run
+      .withSuccessHandler(function(result) {
+        if (!result || !result.ok) {
+          var msgEl = document.getElementById('wz-etape3-msg');
+          if (msgEl) {
+            // [WZ-XSS-09] result.erreur from server → _s()
+            msgEl.innerHTML = '<div class="alert alert-danger">' + _s(result ? result.erreur : 'Erreur') + '</div>';
+          }
+          if (callback) callback(false);
+          return;
+        }
+        if (callback) callback(true);
+      })
+      .withFailureHandler(function() {
+        if (callback) callback(false);
+      })
+      .saveHypotheses(window._SESSION.userId, window._SESSION.token, _codeEntrepriseActif, donnees);
+  } else {
+    if (callback) callback(true);
+  }
+}
+
+// ── WACC helpers ──────────────────────────────────────────────
+function majDsurv() {
+  var esurv = parseFloat(document.getElementById('wz-esurv').value);
+  var dsurvEl = document.getElementById('wz-dsurv');
+  if (!isNaN(esurv)) {
+    dsurvEl.value = (Math.round((1 - esurv) * 100) / 100).toFixed(2);
+  }
+}
+
+function _previewWACC() {
+  var rf   = parseFloat(document.getElementById('wz-rf').value)   || 0;
+  var rm   = parseFloat(document.getElementById('wz-rm').value)   || 0;
+  var beta = parseFloat(document.getElementById('wz-beta').value) || 0;
+  var rp   = parseFloat(document.getElementById('wz-rp').value)   || 0;
+  var kd   = parseFloat(document.getElementById('wz-kd').value)   || 0;
+  var isVal= parseFloat(document.getElementById('wz-is').value)   || 0;
+  var esurv= parseFloat(document.getElementById('wz-esurv').value)|| 0;
+  var dsurv= parseFloat(document.getElementById('wz-dsurv').value)|| 0;
+
+  var ke    = rf + beta * rm + rp;
+  var kdnet = kd * (1 - isVal);
+  var wacc  = ke * esurv + kdnet * dsurv;
+  var sommeEV = esurv + dsurv;
+
+  // [WZ-XSS-06] Numeric values in innerHTML → _s() defense-in-depth
+  document.getElementById('wz-preview-ke').innerHTML =
+    'Ke = ' + _s((ke * 100).toFixed(2)) + '%';
+  document.getElementById('wz-preview-kdnet').innerHTML =
+    'Kd net = ' + _s((kdnet * 100).toFixed(2)) + '%';
+  document.getElementById('wz-preview-wacc').innerHTML =
+    'WACC = ' + _s((wacc * 100).toFixed(2)) + '%';
+
+  var sommeOk = Math.abs(sommeEV - 1) < 0.02;
+  var evdvgEl = document.getElementById('wz-preview-evdvg');
+  evdvgEl.innerHTML = 'E/V + D/V = ' + _s(sommeEV.toFixed(2));
+  evdvgEl.style.color = sommeOk ? '#27AE60' : '#C62828';
+}
+
+// ── Années financières ────────────────────────────────────────
+function _initAnneesFinancieres() {
+  var thisYear = new Date().getFullYear();
+  _wzAnneesFinancieres = [];
+  for (var i = 0; i < 3; i++) {
+    _wzAnneesFinancieres.push({
+      annee: thisYear - 1 - i,
+      ca: '', ebitda: '', rn: '', fcf: '', totalBilan: ''
+    });
+  }
+  _renderTableFinancier();
+}
+
+function _ajouterAnneeFinanciere() {
+  var derniereAnnee = _wzAnneesFinancieres.length > 0
+    ? _wzAnneesFinancieres[0].annee
+    : new Date().getFullYear() - 1;
+  _wzAnneesFinancieres.unshift({
+    annee: derniereAnnee + 1,
+    ca: '', ebitda: '', rn: '', fcf: '', totalBilan: ''
+  });
+  _renderTableFinancier();
+}
+
+function _renderTableFinancier() {
+  var tbody = document.getElementById('wz-tbody-financier');
+  if (!tbody) return;
+  var html = '';
+  for (var i = 0; i < _wzAnneesFinancieres.length; i++) {
+    var a = _wzAnneesFinancieres[i];
+    html += '<tr>'
+      + '<td><strong>' + _s(String(a.annee)) + '</strong></td>'
+      + '<td><input type="number" id="wz-ca-' + i + '" value="' + _s(String(a.ca)) + '" step="1" style="width:100px;" oninput="_wzMajAnnee(' + i + ',\'ca\',this.value)"></td>'
+      + '<td><input type="number" id="wz-ebitda-' + i + '" value="' + _s(String(a.ebitda)) + '" step="1" style="width:100px;" oninput="_wzMajAnnee(' + i + ',\'ebitda\',this.value)"></td>'
+      + '<td><input type="number" id="wz-rn-' + i + '" value="' + _s(String(a.rn)) + '" step="1" style="width:100px;" oninput="_wzMajAnnee(' + i + ',\'rn\',this.value)"></td>'
+      + '<td><input type="number" id="wz-fcf-' + i + '" value="' + _s(String(a.fcf)) + '" step="1" style="width:100px;" oninput="_wzMajAnnee(' + i + ',\'fcf\',this.value)"></td>'
+      + '<td><input type="number" id="wz-tb-' + i + '" value="' + _s(String(a.totalBilan)) + '" step="1" style="width:100px;" oninput="_wzMajAnnee(' + i + ',\'totalBilan\',this.value)"></td>'
+      + '<td><button class="btn btn-text btn-sm" onclick="_wzSupprimerAnnee(' + i + ')"' + (_wzAnneesFinancieres.length <= 3 ? ' disabled' : '') + '>✕</button></td>'
+      + '</tr>';
+  }
+  tbody.innerHTML = html;
+}
+
+function _wzMajAnnee(idx, champ, valeur) {
+  if (idx >= 0 && idx < _wzAnneesFinancieres.length) {
+    _wzAnneesFinancieres[idx][champ] = valeur;
+  }
+}
+
+function _wzSupprimerAnnee(idx) {
+  if (_wzAnneesFinancieres.length <= 3) return;
+  _wzAnneesFinancieres.splice(idx, 1);
+  _renderTableFinancier();
+}
+
+// ── Lancement du calcul (étape 4) ────────────────────────────
+function lancerCalculDepuisWizard() {
+  if (!window._SESSION || !_codeEntrepriseActif || _wzCalculEnCours) return;
+  _wzCalculEnCours = true;
+
+  var btnCalcul = document.getElementById('wz-btn-calcul');
+  if (btnCalcul) btnCalcul.disabled = true;
+
+  document.getElementById('wz-calcul-progress').classList.remove('hidden');
+  document.getElementById('wz-calcul-bar').style.width = '0%';
+  document.getElementById('wz-calcul-label').textContent = 'Lancement…';
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      _wzCalculEnCours = false;
+      if (btnCalcul) btnCalcul.disabled = false;
+
+      if (!result || !result.ok) {
+        // [WZ-XSS-02] result.erreur from server → _s()
+        document.getElementById('wz-etape4-msg').innerHTML =
+          '<div class="alert alert-danger">' + _s(result ? result.erreur : 'Erreur de calcul') + '</div>';
+        document.getElementById('wz-calcul-progress').classList.add('hidden');
+        return;
+      }
+
+      // Simulation progression
+      var pct = 0;
+      var progInterval = setInterval(function() {
+        pct += 10;
+        if (pct > 100) pct = 100;
+        document.getElementById('wz-calcul-bar').style.width = pct + '%';
+        document.getElementById('wz-calcul-label').textContent = 'Calcul en cours… ' + pct + '%';
+        if (pct >= 100) {
+          clearInterval(progInterval);
+          document.getElementById('wz-calcul-label').textContent = 'Calcul terminé !';
+          setTimeout(function() {
+            _afficherEtape(5);
+            _chargerApercuEtape5();
+          }, 800);
+        }
+      }, 300);
+    })
+    .withFailureHandler(function() {
+      _wzCalculEnCours = false;
+      if (btnCalcul) btnCalcul.disabled = false;
+      document.getElementById('wz-etape4-msg').innerHTML =
+        '<div class="alert alert-danger">Erreur réseau.</div>';
+      document.getElementById('wz-calcul-progress').classList.add('hidden');
+    })
+    .lancerCalculWizard(window._SESSION.userId, window._SESSION.token, _codeEntrepriseActif);
+}
+
+// ── Aperçu résultats (étape 5) ───────────────────────────────
+function _chargerApercuEtape5() {
+  if (!window._SESSION || !_codeEntrepriseActif) return;
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      if (!result || !result.ok) {
+        // [WZ-XSS-02] result.erreur from server → _s()
+        document.getElementById('wz-etape5-msg').innerHTML =
+          '<div class="alert alert-warning">' + _s(result ? result.erreur : 'Résultats non disponibles') + '</div>';
+        return;
+      }
+
+      // [WZ-XSS-07] Fourchette values → _s() in innerHTML
+      var bas  = result.fourchetteBas  || 0;
+      var haut = result.fourchetteHaut || 0;
+      var dcf  = result.v_dcf || 0;
+
+      document.getElementById('wz-res-bas').innerHTML =
+        _s(_wzFmtM(bas / 1000000));
+      document.getElementById('wz-res-dcf').innerHTML =
+        _s(_wzFmtM(dcf));
+      document.getElementById('wz-res-haut').innerHTML =
+        _s(_wzFmtM(haut / 1000000));
+      document.getElementById('wz-res-fourchette').innerHTML =
+        _s(_wzFmtM(bas / 1000000)) + ' — ' + _s(_wzFmtM(haut / 1000000));
+
+      // [WZ-XSS-08] Score fiabilité badge
+      var score = result.scoreFiabilite || 0;
+      var scoreCls = score >= 80 ? 'badge-success' : (score >= 60 ? 'badge-warning' : 'badge-danger');
+      document.getElementById('wz-res-score').innerHTML =
+        '<span class="badge ' + _s(scoreCls) + '" style="font-size:14px;padding:6px 16px;">'
+        + 'Fiabilité : ' + _s(String(score)) + '/100</span>';
+
+      // Détail WACC
+      var wd = result.waccDetail || {};
+      if (wd.wacc) {
+        var detailHtml = '<div style="margin-top:12px;padding:12px;background:#F5F7FA;border-radius:8px;">'
+          + '<strong>WACC : </strong>' + _s(String((wd.wacc * 100).toFixed(2))) + '%'
+          + ' · Ke : ' + _s(String((wd.ke * 100).toFixed(2))) + '%'
+          + ' · Kd net : ' + _s(String((wd.kd * 100).toFixed(2))) + '%'
+          + '</div>';
+        document.getElementById('wz-etape5-detail').innerHTML = detailHtml;
+      }
+    })
+    .withFailureHandler(function() {
+      document.getElementById('wz-etape5-msg').innerHTML =
+        '<div class="alert alert-danger">Erreur réseau.</div>';
+    })
+    .getSyntheseComplete(window._SESSION.userId, window._SESSION.token, _codeEntrepriseActif);
+}
+
+// ── Export (étape 6) ─────────────────────────────────────────
+function exporterRapportComplet() {
+  if (!window._SESSION || !_codeEntrepriseActif) return;
+
+  var msgEl = document.getElementById('wz-export-pdf-msg');
+  msgEl.innerHTML = '<div class="alert alert-info">Génération du PDF…</div>';
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      if (!result || !result.ok) {
+        // [WZ-XSS-02] result.erreur from server → _s()
+        msgEl.innerHTML = '<div class="alert alert-danger">' + _s(result ? result.erreur : 'Erreur') + '</div>';
+        return;
+      }
+      // [WZ-XSS-03] Drive URL → _s() + https:// validation + rel="noopener"
+      var safeUrl = _s(result.url);
+      if (!/^https:\/\//i.test(safeUrl)) { safeUrl = '#blocked'; }
+      msgEl.innerHTML = '<div class="alert alert-success">✅ PDF généré ! '
+        + '<a href="' + safeUrl + '" target="_blank" rel="noopener noreferrer">Ouvrir le PDF</a></div>';
+    })
+    .withFailureHandler(function() {
+      msgEl.innerHTML = '<div class="alert alert-danger">Erreur réseau.</div>';
+    })
+    .genererRapportComplet(window._SESSION.userId, window._SESSION.token, _codeEntrepriseActif);
+}
+
+function exporterSection(section) {
+  if (!window._SESSION || !_codeEntrepriseActif) return;
+
+  var msgEl = document.getElementById('wz-export-section-msg');
+  msgEl.innerHTML = '<div class="alert alert-info">Génération…</div>';
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      if (!result || !result.ok) {
+        // [WZ-XSS-02] result.erreur from server → _s()
+        msgEl.innerHTML = '<div class="alert alert-danger">' + _s(result ? result.erreur : 'Erreur') + '</div>';
+        return;
+      }
+      // [WZ-XSS-03] Drive URL → _s() + https:// validation + rel="noopener"
+      var safeUrl = _s(result.url);
+      if (!/^https:\/\//i.test(safeUrl)) { safeUrl = '#blocked'; }
+      msgEl.innerHTML = '<div class="alert alert-success">✅ Section générée ! '
+        + '<a href="' + safeUrl + '" target="_blank" rel="noopener noreferrer">Ouvrir</a></div>';
+    })
+    .withFailureHandler(function() {
+      msgEl.innerHTML = '<div class="alert alert-danger">Erreur réseau.</div>';
+    })
+    .genererSectionPDF(window._SESSION.userId, window._SESSION.token, _codeEntrepriseActif, section);
+}
+
+// ── Livrables ─────────────────────────────────────────────────
+function chargerLivrables() {
+  if (!window._SESSION || !_codeEntrepriseActif) return;
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      var container = document.getElementById('wz-livrables-container');
+      if (!result || !result.ok || !result.livrables || result.livrables.length === 0) {
+        container.innerHTML = '<div class="text-muted">Aucun livrable disponible.</div>';
+        return;
+      }
+
+      var html = '<table class="table-styled"><thead><tr>'
+        + '<th>Type</th><th>Date</th><th>Lien</th>'
+        + '</tr></thead><tbody>';
+
+      for (var i = 0; i < result.livrables.length; i++) {
+        var l = result.livrables[i];
+        // [WZ-XSS-04] l.type, l.date, l.url → _s() escape
+        var safeUrl = _s(l.url);
+        if (!/^https:\/\//i.test(safeUrl)) { safeUrl = '#blocked'; }
+        html += '<tr>'
+          + '<td>' + _s(l.type) + '</td>'
+          + '<td style="font-size:12px;">' + _s(l.date) + '</td>'
+          + '<td><a href="' + safeUrl + '" target="_blank" rel="noopener noreferrer">'
+          + _s(l.type) + '</a></td>'
+          + '</tr>';
+      }
+      html += '</tbody></table>';
+      container.innerHTML = html;
+    })
+    .withFailureHandler(function() {
+      document.getElementById('wz-livrables-container').innerHTML =
+        '<div class="alert alert-danger">Erreur de chargement.</div>';
+    })
+    .getLivrables(window._SESSION.userId, window._SESSION.token, _codeEntrepriseActif);
+}
+
+// ── Fin du wizard ─────────────────────────────────────────────
+function _terminerWizard() {
+  if (typeof showAlertGlobal === 'function') {
+    showAlertGlobal('Valorisation terminée ! Consultez les résultats et exports.', 'success');
+  }
+  if (typeof showView === 'function') {
+    showView('Results');
+  }
+}
+
+// ── Rafraîchir ────────────────────────────────────────────────
+function rafraichirWizard() {
+  if (typeof initWizardView === 'function') {
+    initWizardView();
+  }
+  _afficherEtape(_wzEtapeActive);
+  _previewWACC();
+}
+
+// ── Formatteur monétaire ──────────────────────────────────────
+function _wzFmtM(mVal) {
+  var v = parseFloat(mVal);
+  if (isNaN(v)) return '—';
+  var sign = v < 0 ? '-' : '';
+  var abs  = Math.abs(v);
+  if (abs >= 1000) return sign + (Math.round(abs / 100) / 10).toFixed(1) + ' Md XOF';
+  if (abs === 0)   return '0 M XOF';
+  return sign + abs.toFixed(1) + ' M XOF';
+}
+</script>

@@ -1,0 +1,329 @@
+<!-- ============================================================
+     Login.html — MIA·PEV V5.1
+     ============================================================
+     XSS FIXES APPLIED:
+     [XSS-01] Added _s() HTML escape helper at top of <script> block
+     [XSS-02] Replaced _escHtml() with _s() + alias for consistency
+     [XSS-03] Fixed double-escaping bug: _escHtml() used with textContent
+              — removed unnecessary escaping since textContent is XSS-safe
+     Total: 1 XSS bug fixed, 2 structural improvements
+     ============================================================ -->
+<div class="login-card">
+  <div class="logo">
+    <div class="logo-icon">M</div>
+    <h1>MIA·PEV V5.1</h1>
+    <p>Outil d'analyse financière OHADA</p>
+  </div>
+
+  <!-- Pas de <form> pour éviter les soumissions natives -->
+  <div class="form-group">
+    <label for="inp-user">Identifiant</label>
+    <input type="text" id="inp-user" placeholder="Votre identifiant"
+           autocomplete="username" autocapitalize="off" spellcheck="false">
+  </div>
+
+  <div class="form-group">
+    <label for="inp-pwd">Mot de passe</label>
+    <input type="password" id="inp-pwd" placeholder="Votre mot de passe"
+           autocomplete="current-password">
+  </div>
+
+  <button class="btn-login" id="btn-login" onclick="tentativeLogin()">
+    Se connecter
+  </button>
+
+  <div class="loader-inline" id="loader">
+    <span class="spinner-sm"></span>Connexion en cours…
+  </div>
+
+  <div class="error-box" id="error-box"></div>
+
+  <div class="footer-note">MIA·PEV · Zone OHADA · Confidentiel</div>
+</div>
+
+<script>
+  // ── XSS Escape Helper ────────────────────────────────────────
+  // _s() — MUST be used on ALL dynamic data before innerHTML injection.
+  // Never trust data from google.script.run responses.
+  function _s(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+  // Backward-compatible alias
+  var _escHtml = _s;
+
+  // ── Flag anti-double-clic ────────────────────────────────────
+  var _loginEnCours = false;
+
+  // ── Touche Entrée ────────────────────────────────────────────
+  document.getElementById('inp-user').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') document.getElementById('inp-pwd').focus();
+  });
+  document.getElementById('inp-pwd').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') tentativeLogin();
+  });
+
+  // ── Helpers UI ───────────────────────────────────────────────
+  function showError(msg) {
+    var box = document.getElementById('error-box');
+    box.textContent = msg || 'Une erreur est survenue. Réessayez.';
+    box.style.display = 'block';
+  }
+
+  function hideError() {
+    var box = document.getElementById('error-box');
+    box.style.display = 'none';
+    box.textContent = '';
+  }
+
+  function setLoading(actif) {
+    document.getElementById('btn-login').disabled = actif;
+    document.getElementById('loader').style.display = actif ? 'block' : 'none';
+    if (!actif) document.getElementById('btn-login').textContent = 'Se connecter';
+  }
+
+  // ── Helper XSS — now defined at top of script as _s() ──────
+  // _escHtml is an alias to _s() (defined above) for backward compat
+  // Old definition removed — single-quote (&#39;) escape now included
+
+  // ── Tentative de connexion ───────────────────────────────────
+  function tentativeLogin() {
+    if (_loginEnCours) return;
+
+    hideError();
+
+    var userId = document.getElementById('inp-user').value.trim();
+    var pwd    = document.getElementById('inp-pwd').value;
+
+    if (!userId) { showError('L\'identifiant est obligatoire.'); return; }
+    if (!pwd)    { showError('Le mot de passe est obligatoire.'); return; }
+
+    _loginEnCours = true;
+    setLoading(true);
+
+    // ✅ CORRECTION LOG-001 — appel loginSecurise() au lieu de login()
+    // login() (CORE.gs) court-circuite le rate limiting, l'audit complet
+    // et la gestion du premier login. loginSecurise() (SECURITY.gs) est
+    // la fonction sécurisée qui doit être utilisée en production.
+    google.script.run
+      .withSuccessHandler(onLoginSuccess)
+      .withFailureHandler(onLoginFailure)
+      .loginSecurise(userId, pwd); // ← était .login(userId, pwd)
+  }
+
+  // ── Succès — gestion PREMIER_LOGIN ──────────────────────────
+  // ✅ CORRECTION LOG-001 (suite) — interception premierLogin === true
+  // Dans la V4, chargerApp() était appelé directement sans vérifier
+  // si l'utilisateur devait changer son mot de passe temporaire.
+  // Un MDP temporaire MIAPEV_CHANGE_ME_2025 pouvait être utilisé
+  // indéfiniment sans jamais forcer le changement.
+  function onLoginSuccess(result) {
+    _loginEnCours = false;
+    setLoading(false);
+
+    if (!result || !result.ok) {
+      showError(_traductionErreur(result && result.erreur));
+      return;
+    }
+
+    window._SESSION = result.session;
+
+    // ✅ Vérification PREMIER_LOGIN avant de charger l'app
+    if (result.session.premierLogin === true ||
+        result.session.premierLogin === 'true') {
+      _afficherFormulairePremierLogin(result.session);
+      return;
+    }
+
+    chargerApp(result.session);
+  }
+
+  // ── Formulaire premier login ─────────────────────────────────
+  // ✅ CORRECTION LOG-001 — formulaire changement MDP obligatoire
+  // Remplace le formulaire de login par un formulaire de changement
+  // de MDP. L'utilisateur ne peut pas contourner cette étape.
+  // Note : les entités HTML (&#128273; = 🔑) évitent les
+  // caractères spéciaux dans les strings JS (règle R8 ASCII).
+  function _afficherFormulairePremierLogin(session) {
+    document.getElementById('zone-login').innerHTML = [
+      '<div class="login-card">',
+
+        '<div class="logo">',
+          '<div class="logo-icon" style="background:linear-gradient(135deg,#E65100,#FF8F00);">',
+            '&#128273;',
+          '</div>',
+          '<h1 style="color:#E65100;">Changement de mot de passe</h1>',
+          '<p>Premiere connexion — definissez votre mot de passe securise.</p>',
+        '</div>',
+
+        '<div class="form-group">',
+          '<label>Nouveau mot de passe</label>',
+          '<input type="password" id="new-pwd"',
+                 'placeholder="8+ car., 1 maj., 1 chiffre, 1 special"',
+                 'autocomplete="new-password">',
+        '</div>',
+
+        '<div class="form-group">',
+          '<label>Confirmer le mot de passe</label>',
+          '<input type="password" id="confirm-pwd"',
+                 'placeholder="Retaper le mot de passe"',
+                 'autocomplete="new-password">',
+        '</div>',
+
+        '<div class="error-box" id="premier-login-err" style="margin-bottom:12px;"></div>',
+
+        '<button class="btn-login" id="btn-premier-login"',
+                'onclick="_soumettreNouveauMdp()">',
+          'Enregistrer mon mot de passe',
+        '</button>',
+
+        '<div class="loader-inline" id="loader-premier-login">',
+          '<span class="spinner-sm"></span>Enregistrement en cours…',
+        '</div>',
+
+        '<div class="footer-note" style="margin-top:16px;">',
+          'MIA·PEV · Zone OHADA · Confidentiel',
+        '</div>',
+
+      '</div>'
+    ].join('');
+
+    // Stocker la session temporaire pour l'utiliser lors de la soumission
+    window._SESSION_TEMP = session;
+
+    // Activer la touche Entrée sur les champs
+    var newPwd     = document.getElementById('new-pwd');
+    var confirmPwd = document.getElementById('confirm-pwd');
+    if (newPwd)     newPwd.addEventListener('keydown',     function(e) { if (e.key === 'Enter') document.getElementById('confirm-pwd').focus(); });
+    if (confirmPwd) confirmPwd.addEventListener('keydown', function(e) { if (e.key === 'Enter') _soumettreNouveauMdp(); });
+  }
+
+  // ── Soumettre le nouveau mot de passe ───────────────────────
+  // Appelée par le formulaire premier login.
+  // Appelle changerMotDePasse() côté serveur (SECURITY.gs).
+  function _soumettreNouveauMdp() {
+    var errEl  = document.getElementById('premier-login-err');
+    var btnEl  = document.getElementById('btn-premier-login');
+    var loader = document.getElementById('loader-premier-login');
+
+    if (!errEl || !btnEl) return;
+
+    var newPwd     = (document.getElementById('new-pwd')     || {}).value || '';
+    var confirmPwd = (document.getElementById('confirm-pwd') || {}).value || '';
+
+    // Masquer erreur précédente
+    errEl.style.display = 'none';
+    errEl.textContent   = '';
+
+    // Validations côté client (doublées côté serveur)
+    if (!newPwd) {
+      errEl.textContent = 'Le nouveau mot de passe est obligatoire.';
+      errEl.style.display = 'block'; return;
+    }
+    if (newPwd.length < 8) {
+      errEl.textContent = 'Le mot de passe doit contenir au moins 8 caractères.';
+      errEl.style.display = 'block'; return;
+    }
+    if (!/[A-Z]/.test(newPwd)) {
+      errEl.textContent = 'Le mot de passe doit contenir au moins une majuscule.';
+      errEl.style.display = 'block'; return;
+    }
+    if (!/[0-9]/.test(newPwd)) {
+      errEl.textContent = 'Le mot de passe doit contenir au moins un chiffre.';
+      errEl.style.display = 'block'; return;
+    }
+    if (newPwd !== confirmPwd) {
+      errEl.textContent = 'Les deux mots de passe ne correspondent pas.';
+      errEl.style.display = 'block'; return;
+    }
+
+    // Appel serveur
+    btnEl.disabled = true;
+    if (loader) loader.style.display = 'block';
+
+    var session = window._SESSION_TEMP;
+    if (!session) {
+      errEl.textContent = 'Session expirée. Veuillez vous reconnecter.';
+      errEl.style.display = 'block';
+      btnEl.disabled = false;
+      return;
+    }
+
+    google.script.run
+      .withSuccessHandler(function(result) {
+        if (loader) loader.style.display = 'none';
+        btnEl.disabled = false;
+
+        if (!result || !result.ok) {
+          errEl.textContent = result ? result.erreur : 'Erreur serveur.';
+          errEl.style.display = 'block';
+          return;
+        }
+
+        // MDP changé avec succès — mettre à jour la session et charger l'app
+        window._SESSION      = session;
+        window._SESSION_TEMP = null;
+        session.premierLogin = false;
+        chargerApp(session);
+      })
+      .withFailureHandler(function(e) {
+        if (loader) loader.style.display = 'none';
+        btnEl.disabled = false;
+        errEl.textContent = 'Erreur réseau. Réessayez.';
+        errEl.style.display = 'block';
+        console.error('changerMotDePasse failure:', e);
+      })
+      .changerMotDePasse(
+        session.userId,
+        session.token,
+        'MIAPEV_CHANGE_ME_2025', // MDP temporaire initial connu
+        newPwd,
+        confirmPwd
+      );
+  }
+
+  // ── Échec réseau / serveur ───────────────────────────────────
+  function onLoginFailure(error) {
+    _loginEnCours = false;
+    setLoading(false);
+    showError('Erreur de connexion au serveur. Vérifiez votre connexion et réessayez.');
+    console.error('Login failure:', error);
+  }
+
+  // ── Traduction codes erreur ──────────────────────────────────
+  // ✅ CORRECTION R8 (ASCII) — codes erreur sans accents
+  // CONSTANTS.gs V5.1 utilise des codes ASCII purs pour éviter
+  // les problèmes d'encodage dans les comparaisons de chaînes.
+  // Cette table de traduction est alignée sur les nouvelles valeurs ERR.
+  function _traductionErreur(code) {
+    if (!code) return 'Identifiant ou mot de passe incorrect.';
+    var msgs = {
+      // ── Codes V5.1 ASCII (CONSTANTS.gs corrigé) ────────────
+      'SESSION_INVALIDE':              'Identifiant ou mot de passe incorrect.',
+      'ACCES_INTERDIT_403':            'Compte suspendu ou inactif. Contactez l\'administrateur.',
+      'CLE_SECURITE_MANQUANTE':        'Serveur mal configuré — contactez l\'admin.',
+      'ERREUR_SYSTEME':                'Erreur système. Réessayez dans quelques instants.',
+      'CHAMP_OBLIGATOIRE_MANQUANT':    'Identifiant et mot de passe requis.',
+
+      // ── Codes V4 legacy (rétrocompatibilité) ───────────────
+      // Ces codes sont conservés car des sessions/caches antérieurs
+      // peuvent encore retourner les anciennes valeurs accentuées.
+      'SESSION_INVALIDE_LEGACY':       'Identifiant ou mot de passe incorrect.',
+      'ACCÈS_INTERDIT_403':            'Compte suspendu ou inactif. Contactez l\'administrateur.',
+      'CLÉ_SÉCURITÉ_MANQUANTE':        'Serveur mal configuré — contactez l\'admin.',
+      'HMAC_KEY_ABSENTE':              'Serveur mal configuré — contactez l\'admin.',
+
+      // ── Codes spécifiques rate limiting (SEC-001) ──────────
+      'Compte temporairement bloque.': 'Trop de tentatives. Compte bloqué 30 minutes.',
+
+      // ── Codes premier login ─────────────────────────────────
+      'HMAC_KEY_ABSENTE_LEGACY':       'Erreur de configuration serveur.'
+    };
+    return msgs[code] || code;
+  }
+</script>

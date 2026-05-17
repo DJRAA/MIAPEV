@@ -1,0 +1,1190 @@
+<!-- ============================================================
+     ImportWizard.html — MIA·PEV V5
+     Interface étapes 2, 3, 4 du wizard
+     Étape 2 : Upload multi-fichiers + drag & drop
+     Étape 3 : Progression pipeline + résumé extraction
+     Étape 4 : Tableau validation humaine valider/modifier/rejeter
+     ES5 strict — aucun let/const/arrow function
+     ============================================================
+
+     XSS FIXES APPLIED:
+     [XSS-01] Added _s() HTML escape helper at top of <script> block
+     [XSS-02] Replaced incomplete _escIw() with _s() + alias (added &#39;)
+     [XSS-03] Escaped result.erreur from server (3 locations)
+     [XSS-04] Escaped year keys (an) in extraction table anneesHtml
+     [XSS-05] Escaped valFmt in extraction + validation tables
+     [XSS-06] Escaped r.scoreQualite, c.score, c.poids (numeric server data)
+     [XSS-07] Escaped rec.priorite in recommandations
+     [XSS-08] Escaped result.nbValides, result.nbEchecs (batch result)
+     [XSS-09] Escaped conf values in extraction + validation tables
+     [XSS-10] Validated URL (https:// only) before window.open
+     Total: 16 XSS injection points secured
+     ============================================================ -->
+<div class="large-container" style="padding-top:20px;padding-bottom:40px;">
+
+  <!-- EN-TÊTE -->
+  <div class="flex-between mb-16">
+    <div>
+      <h2 style="font-size:20px;font-weight:700;color:#263238;">
+        📥 Import & Extraction intelligente
+      </h2>
+      <div class="text-muted">
+        Importez vos documents financiers — Gemini extrait automatiquement
+        les indicateurs
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;">
+      <button class="btn btn-outline btn-sm" onclick="telechargerTemplateV5()">
+        ⬇ Template CSV
+      </button>
+      <button class="btn btn-text btn-sm" onclick="rafraichirEtatImport()">
+        ↻ Rafraîchir
+      </button>
+    </div>
+  </div>
+
+  <!-- ONGLETS ÉTAPES IMPORT -->
+  <div style="display:flex;gap:0;border-bottom:2px solid #ECEFF1;
+              margin-bottom:24px;">
+    <button class="iw-tab active" id="iwtab-upload"
+            onclick="iwSwitchTab('upload')">
+      📁 1 · Upload
+    </button>
+    <button class="iw-tab" id="iwtab-extraction"
+            onclick="iwSwitchTab('extraction')">
+      🔍 2 · Extraction
+    </button>
+    <button class="iw-tab" id="iwtab-validation"
+            onclick="iwSwitchTab('validation')">
+      ✅ 3 · Validation
+    </button>
+    <button class="iw-tab" id="iwtab-historique"
+            onclick="iwSwitchTab('historique')">
+      📋 4 · Historique
+    </button>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════════
+       PANNEAU UPLOAD
+  ══════════════════════════════════════════════════════════════ -->
+  <div id="iwpanel-upload">
+
+    <!-- Zone drag & drop -->
+    <div id="iw-drop-zone"
+         style="border:2px dashed #BBDEFB;border-radius:12px;
+                padding:48px;text-align:center;background:#F8FBFF;
+                cursor:pointer;transition:all 0.2s;margin-bottom:20px;"
+         onclick="document.getElementById('iw-file-input').click()"
+         ondragover="iwOnDragOver(event)"
+         ondragleave="iwOnDragLeave(event)"
+         ondrop="iwOnDrop(event)">
+      <div style="font-size:48px;margin-bottom:12px;">📂</div>
+      <div style="font-size:16px;font-weight:700;color:#1565C0;
+                  margin-bottom:8px;">
+        Glisser-déposer vos documents ici
+      </div>
+      <div class="text-muted" style="margin-bottom:16px;">
+        ou cliquer pour sélectionner — Multi-fichiers supporté
+      </div>
+      <div style="display:flex;justify-content:center;gap:8px;
+                  flex-wrap:wrap;">
+        <span class="badge badge-info">CSV</span>
+        <span class="badge badge-info">Excel .xlsx</span>
+        <span class="badge badge-info">PDF</span>
+        <span class="badge badge-neutral">Max 5 Mo</span>
+      </div>
+    </div>
+
+    <input type="file" id="iw-file-input"
+           accept=".csv,.xlsx,.xlsm,.pdf"
+           multiple style="display:none;"
+           onchange="iwOnFileSelect(this)">
+
+    <!-- File Gemini info -->
+    <div class="alert alert-info" style="margin-bottom:16px;">
+      <strong>🤖 Extraction Gemini active :</strong>
+      Gemini 1.5 Flash analyse automatiquement vos documents et extrait
+      CA, EBITDA, Résultat net, FCF et autres indicateurs financiers OHADA.
+      Une validation manuelle est requise avant injection dans le calcul.
+    </div>
+
+    <!-- Liste fichiers sélectionnés -->
+    <div id="iw-fichiers-liste" class="hidden">
+      <div class="card-title">Fichiers sélectionnés</div>
+      <div id="iw-fichiers-items"></div>
+    </div>
+
+    <!-- Options -->
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-title">Options d'import</div>
+      <div class="row">
+        <div class="col-md-6">
+          <div class="form-group">
+            <label>Si doublon détecté</label>
+            <select id="iw-opt-doublon">
+              <option value="ignorer">Ignorer (conserver l'existant)</option>
+              <option value="forceReimport">Forcer le ré-import</option>
+            </select>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="form-group">
+            <label style="display:flex;align-items:center;
+                          gap:8px;text-transform:none;font-size:13px;">
+              <input type="checkbox" id="iw-opt-gemini" checked>
+              Utiliser Gemini pour l'extraction intelligente
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="iw-upload-msg"></div>
+
+    <div class="flex-between">
+      <div id="iw-upload-progress" class="hidden"
+           style="flex:1;margin-right:16px;">
+        <div style="background:#ECEFF1;border-radius:6px;
+                    height:8px;overflow:hidden;">
+          <div id="iw-progress-bar"
+               style="width:0%;height:100%;background:#1565C0;
+                      transition:width 0.4s;border-radius:6px;"></div>
+        </div>
+        <div class="text-muted mt-8" id="iw-progress-label">
+          Préparation…
+        </div>
+      </div>
+      <button class="btn btn-primary" id="iw-btn-upload"
+              onclick="iwLancerUpload()" disabled>
+        🚀 Lancer l'import
+      </button>
+    </div>
+
+    <!-- Fichiers déjà importés -->
+    <div class="card" style="margin-top:24px;">
+      <div class="card-title">Documents importés pour cette entreprise</div>
+      <div id="iw-fichiers-existants">
+        <div class="text-muted">Chargement…</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════════
+       PANNEAU EXTRACTION
+  ══════════════════════════════════════════════════════════════ -->
+  <div id="iwpanel-extraction" class="hidden">
+
+    <!-- Sélection fichier -->
+    <div class="form-group" style="margin-bottom:16px;">
+      <label>Document à analyser</label>
+      <select id="iw-select-fichier-extract"
+              onchange="iwChargerRapportMapping()">
+        <option value="">— Sélectionner un document —</option>
+      </select>
+    </div>
+
+    <!-- Résumé extraction -->
+    <div id="iw-extraction-resume" class="hidden">
+
+      <!-- KPIs -->
+      <div class="row" style="margin-bottom:16px;">
+        <div class="col-md-3">
+          <div class="card" style="text-align:center;padding:14px;">
+            <div class="text-muted" style="font-size:11px;">
+              CHAMPS EXTRAITS
+            </div>
+            <div id="iw-nb-extraits"
+                 style="font-size:24px;font-weight:700;
+                        color:#1565C0;">—</div>
+          </div>
+        </div>
+        <div class="col-md-3">
+          <div class="card" style="text-align:center;padding:14px;">
+            <div class="text-muted" style="font-size:11px;">
+              ANNÉES DÉTECTÉES
+            </div>
+            <div id="iw-nb-annees"
+                 style="font-size:24px;font-weight:700;
+                        color:#27AE60;">—</div>
+          </div>
+        </div>
+        <div class="col-md-3">
+          <div class="card" style="text-align:center;padding:14px;">
+            <div class="text-muted" style="font-size:11px;">
+              CONFIANCE MOY.
+            </div>
+            <div id="iw-confiance-moy"
+                 style="font-size:24px;font-weight:700;
+                        color:#F57F17;">—%</div>
+          </div>
+        </div>
+        <div class="col-md-3">
+          <div class="card" style="text-align:center;padding:14px;">
+            <div class="text-muted" style="font-size:11px;">
+              SOURCE
+            </div>
+            <div id="iw-source-extract"
+                 style="font-size:16px;font-weight:700;
+                        color:#6A1B9A;">—</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tableau données extraites -->
+      <div class="card">
+        <div class="flex-between mb-16">
+          <div class="card-title" style="margin-bottom:0;border:none;">
+            Données extraites par indicateur
+          </div>
+          <button class="btn btn-outline btn-sm"
+                  onclick="iwLancerControles()">
+            🔍 Lancer les contrôles qualité
+          </button>
+        </div>
+        <div id="iw-table-extraction">
+          <div class="text-muted">
+            Sélectionner un document pour voir l'extraction.
+          </div>
+        </div>
+      </div>
+
+      <!-- Résultat contrôles -->
+      <div id="iw-controles-resultat" class="hidden">
+        <div class="card">
+          <div class="card-title">Rapport de contrôle qualité</div>
+          <div id="iw-controles-content"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════════
+       PANNEAU VALIDATION
+  ══════════════════════════════════════════════════════════════ -->
+  <div id="iwpanel-validation" class="hidden">
+
+    <div class="alert alert-warning" style="margin-bottom:16px;">
+      <strong>⚠️ Validation obligatoire :</strong> Chaque valeur extraite
+      doit être validée, modifiée ou rejetée avant d'être intégrée
+      dans le calcul de valorisation. Aucune donnée ne sera injectée
+      automatiquement sans votre accord.
+    </div>
+
+    <!-- Sélection fichier -->
+    <div class="form-group" style="margin-bottom:16px;">
+      <label>Document à valider</label>
+      <select id="iw-select-fichier-valid"
+              onchange="iwChargerDonneesValidation()">
+        <option value="">— Sélectionner un document —</option>
+      </select>
+    </div>
+
+    <!-- Barre progression validation -->
+    <div id="iw-valid-progress-bar-zone"
+         class="hidden" style="margin-bottom:16px;">
+      <div style="display:flex;justify-content:space-between;
+                  margin-bottom:4px;">
+        <span class="text-muted">Progression validation</span>
+        <span id="iw-valid-pct" style="font-weight:700;
+                                        color:#1565C0;">0%</span>
+      </div>
+      <div style="background:#ECEFF1;border-radius:6px;height:8px;">
+        <div id="iw-valid-bar"
+             style="width:0%;height:100%;background:#27AE60;
+                    border-radius:6px;transition:width 0.3s;"></div>
+      </div>
+    </div>
+
+    <!-- Actions en lot -->
+    <div id="iw-valid-actions" class="hidden"
+         style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
+      <button class="btn btn-primary btn-sm"
+              onclick="iwValiderTout()">
+        ✅ Tout valider (conf. ≥ 40%)
+      </button>
+      <button class="btn btn-outline btn-sm"
+              onclick="iwRejeterFaibleConfiance()">
+        ❌ Rejeter confiance &lt; 40%
+      </button>
+      <button class="btn btn-text btn-sm"
+              onclick="iwReinitialiserValidation()">
+        ↺ Réinitialiser
+      </button>
+    </div>
+
+    <!-- Tableau de validation -->
+    <div id="iw-validation-table-container">
+      <div class="text-muted" style="text-align:center;padding:40px;">
+        Sélectionner un document pour commencer la validation.
+      </div>
+    </div>
+
+    <div id="iw-valid-msg" style="margin-top:12px;"></div>
+
+    <!-- Bouton valider étape -->
+    <div class="flex-between mt-24">
+      <div style="font-size:12px;color:#78909C;">
+        La validation est irréversible ligne par ligne.
+      </div>
+      <button class="btn btn-primary" id="iw-btn-valider-etape"
+              onclick="iwValiderEtape4()" disabled>
+        ✅ Confirmer la validation — Étape 4
+      </button>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════════
+       PANNEAU HISTORIQUE
+  ══════════════════════════════════════════════════════════════ -->
+  <div id="iwpanel-historique" class="hidden">
+    <div id="iw-historique-content">
+      <div class="text-muted" style="text-align:center;padding:40px;">
+        Chargement de l'historique…
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ── STYLES ──────────────────────────────────────────────── -->
+<style>
+.iw-tab {
+  padding:10px 20px;font-size:13px;font-weight:600;
+  cursor:pointer;border:none;background:transparent;
+  color:#78909C;border-bottom:3px solid transparent;
+  transition:all 0.2s;white-space:nowrap;
+}
+.iw-tab.active { color:#1565C0;border-bottom-color:#1565C0; }
+.iw-tab:hover:not(.active) { color:#263238; }
+
+.fichier-card {
+  display:flex;align-items:center;gap:12px;
+  padding:12px 16px;background:#F5F7FA;
+  border-radius:8px;margin-bottom:8px;
+  border:1px solid #ECEFF1;
+}
+.fichier-card .fichier-icone { font-size:24px;flex-shrink:0; }
+.fichier-card .fichier-info  { flex:1; }
+.fichier-card .fichier-nom   { font-weight:600;font-size:13px; }
+.fichier-card .fichier-meta  { font-size:11px;color:#78909C; }
+
+.valid-row {
+  border-bottom:1px solid #ECEFF1;padding:12px 0;
+}
+.valid-row:last-child { border-bottom:none; }
+
+.confiance-bar {
+  display:inline-block;height:6px;border-radius:3px;
+  vertical-align:middle;margin-right:6px;
+}
+
+.badge-gemini  { background:#E8EAF6;color:#3949AB; }
+.badge-regex   { background:#FFF3E0;color:#E65100; }
+.badge-mapping { background:#E8F5E9;color:#2E7D32; }
+</style>
+
+<!-- ── SCRIPT ──────────────────────────────────────────────── -->
+<script>
+// ── XSS Escape Helper ────────────────────────────────────────
+// _s() — MUST be used on ALL dynamic data before innerHTML injection.
+// Never trust data from google.script.run responses.
+function _s(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+// Backward-compatible alias (old _escIw was missing &#39; escape)
+var _escIw = _s;
+
+// ── État local ────────────────────────────────────────────────
+var _iwFichiersSelectionnes = [];
+var _iwFichiersExistants    = [];
+var _iwDonneesValidation    = [];
+var _iwNbValidees           = 0;
+var _iwFileIdActif          = null;
+
+// ── Init ──────────────────────────────────────────────────────
+(function() {
+  _iwChargerFichiersExistants();
+})();
+
+// ── Navigation onglets ────────────────────────────────────────
+function iwSwitchTab(tab) {
+  var tabs = ['upload','extraction','validation','historique'];
+  for (var i = 0; i < tabs.length; i++) {
+    document.getElementById('iwtab-'   + tabs[i])
+            .classList.toggle('active', tabs[i] === tab);
+    document.getElementById('iwpanel-' + tabs[i])
+            .classList.toggle('hidden', tabs[i] !== tab);
+  }
+  if (tab === 'extraction') _iwRemplirSelectFichiers('iw-select-fichier-extract');
+  if (tab === 'validation') {
+    _iwRemplirSelectFichiers('iw-select-fichier-valid');
+  }
+  if (tab === 'historique') _iwChargerHistorique();
+}
+
+// ── Drag & Drop ───────────────────────────────────────────────
+function iwOnDragOver(event) {
+  event.preventDefault();
+  var dz = document.getElementById('iw-drop-zone');
+  dz.style.borderColor = '#1565C0';
+  dz.style.background  = '#E3F2FD';
+}
+
+function iwOnDragLeave(event) {
+  var dz = document.getElementById('iw-drop-zone');
+  dz.style.borderColor = '#BBDEFB';
+  dz.style.background  = '#F8FBFF';
+}
+
+function iwOnDrop(event) {
+  event.preventDefault();
+  iwOnDragLeave(event);
+  var files = event.dataTransfer.files;
+  if (files && files.length > 0) {
+    _iwAjouterFichiers(files);
+  }
+}
+
+function iwOnFileSelect(input) {
+  if (!input.files || input.files.length === 0) return;
+  _iwAjouterFichiers(input.files);
+}
+
+function _iwAjouterFichiers(fileList) {
+  for (var i = 0; i < fileList.length; i++) {
+    var f   = fileList[i];
+    var ext = f.name.split('.').pop().toLowerCase();
+    if (['csv','xlsx','xlsm','pdf'].indexOf(ext) === -1) continue;
+
+    // Vérifier doublon dans la sélection
+    var existe = false;
+    for (var j = 0; j < _iwFichiersSelectionnes.length; j++) {
+      if (_iwFichiersSelectionnes[j].name === f.name) {
+        existe = true; break;
+      }
+    }
+    if (!existe) _iwFichiersSelectionnes.push(f);
+  }
+
+  _iwRenderFichiersSelectionnes();
+  document.getElementById('iw-btn-upload').disabled =
+    _iwFichiersSelectionnes.length === 0;
+}
+
+function _iwRenderFichiersSelectionnes() {
+  var container = document.getElementById('iw-fichiers-items');
+  var zone      = document.getElementById('iw-fichiers-liste');
+
+  if (_iwFichiersSelectionnes.length === 0) {
+    zone.classList.add('hidden');
+    return;
+  }
+
+  zone.classList.remove('hidden');
+  var html = '';
+  for (var i = 0; i < _iwFichiersSelectionnes.length; i++) {
+    var f      = _iwFichiersSelectionnes[i];
+    var ext    = f.name.split('.').pop().toLowerCase();
+    var icone  = ext === 'pdf' ? '📄' : (ext === 'csv' ? '📊' : '📗');
+    var taille = f.size > 1024*1024
+      ? (f.size/1024/1024).toFixed(1) + ' Mo'
+      : Math.round(f.size/1024) + ' Ko';
+
+    html += '<div class="fichier-card">'
+      + '<div class="fichier-icone">' + icone + '</div>'
+      + '<div class="fichier-info">'
+      + '<div class="fichier-nom">' + _s(f.name) + '</div>'
+      + '<div class="fichier-meta">'
+      + _s(ext.toUpperCase()) + ' · ' + _s(taille) + '</div>'
+      + '</div>'
+      + '<button class="btn btn-text btn-sm" '
+      + 'onclick="_iwRetirerFichier(' + i + ')">✕</button>'
+      + '</div>';
+  }
+  container.innerHTML = html;
+}
+
+function _iwRetirerFichier(index) {
+  _iwFichiersSelectionnes.splice(index, 1);
+  _iwRenderFichiersSelectionnes();
+  document.getElementById('iw-btn-upload').disabled =
+    _iwFichiersSelectionnes.length === 0;
+}
+
+// ── Lancer l'upload ───────────────────────────────────────────
+function iwLancerUpload() {
+  if (_iwFichiersSelectionnes.length === 0 ||
+      !window._SESSION || !_codeEntrepriseActif) return;
+
+  document.getElementById('iw-btn-upload').disabled = true;
+  document.getElementById('iw-upload-progress').classList.remove('hidden');
+  document.getElementById('iw-upload-msg').innerHTML = '';
+
+  var forceReimport = document.getElementById('iw-opt-doublon').value
+                      === 'forceReimport';
+
+  _iwUploaderFichierSuivant(0, forceReimport);
+}
+
+function _iwUploaderFichierSuivant(index, forceReimport) {
+  if (index >= _iwFichiersSelectionnes.length) {
+    // Tous uploadés
+    document.getElementById('iw-btn-upload').disabled = false;
+    document.getElementById('iw-upload-progress').classList.add('hidden');
+    document.getElementById('iw-upload-msg').innerHTML =
+      '<div class="alert alert-success">✅ '
+      + _iwFichiersSelectionnes.length
+      + ' fichier(s) importé(s) avec succès. '
+      + 'Aller dans l\'onglet <strong>Extraction</strong> '
+      + 'pour voir les résultats.</div>';
+    _iwFichiersSelectionnes = [];
+    _iwRenderFichiersSelectionnes();
+    _iwChargerFichiersExistants();
+    return;
+  }
+
+  var f      = _iwFichiersSelectionnes[index];
+  var ext    = f.name.split('.').pop().toLowerCase();
+  var type   = ext === 'csv' ? 'csv' : (ext === 'pdf' ? 'pdf' : 'excel');
+  var pct    = Math.round((index / _iwFichiersSelectionnes.length) * 100);
+
+  document.getElementById('iw-progress-bar').style.width = pct + '%';
+  document.getElementById('iw-progress-label').textContent =
+    'Upload ' + (index+1) + '/' + _iwFichiersSelectionnes.length
+    + ' : ' + f.name;
+
+  var reader = new FileReader();
+  reader.onload = function(e) {
+    var base64 = e.target.result.split(',')[1];
+
+    google.script.run
+      .withSuccessHandler(function(result) {
+        if (!result || !result.ok) {
+          // Erreur sur ce fichier — continuer quand même
+          document.getElementById('iw-upload-msg').innerHTML +=
+            '<div class="alert alert-warning">⚠️ '
+            + _s(f.name) + ' : '
+            + _s(result ? result.erreur : 'Erreur') + '</div>';
+        }
+        _iwUploaderFichierSuivant(index + 1, forceReimport);
+      })
+      .withFailureHandler(function() {
+        _iwUploaderFichierSuivant(index + 1, forceReimport);
+      })
+      .uploadEtLancerPipeline(
+        window._SESSION.userId,
+        window._SESSION.token,
+        base64,
+        f.name,
+        type,
+        {
+          codeEntreprise: _codeEntrepriseActif,
+          forceReimport:  forceReimport
+        }
+      );
+  };
+  reader.readAsDataURL(f);
+}
+
+// ── Charger les fichiers existants ────────────────────────────
+function _iwChargerFichiersExistants() {
+  if (!window._SESSION || !_codeEntrepriseActif) return;
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      var container = document.getElementById('iw-fichiers-existants');
+      if (!result || !result.ok || result.fichiers.length === 0) {
+        container.innerHTML =
+          '<div class="text-muted">Aucun document importé.</div>';
+        _iwFichiersExistants = [];
+        return;
+      }
+
+      _iwFichiersExistants = result.fichiers;
+      var html = '<table class="table-styled"><thead><tr>'
+        + '<th>Fichier</th><th>Type</th><th>Statut</th>'
+        + '<th>Champs</th><th>Date</th><th>Actions</th>'
+        + '</tr></thead><tbody>';
+
+      for (var i = 0; i < result.fichiers.length; i++) {
+        var f    = result.fichiers[i];
+        var scls = f.statut === 'VALIDATION' ? 'badge-warning'
+                 : f.statut === 'DONE'       ? 'badge-success'
+                 : f.statut === 'ERREUR'     ? 'badge-danger'
+                 : 'badge-neutral';
+
+        html += '<tr>'
+          + '<td><strong>' + _s(f.nom) + '</strong></td>'
+          + '<td><span class="badge badge-info">'
+          + _s(f.type.toUpperCase()) + '</span></td>'
+          + '<td><span class="badge ' + scls + '">'
+          + _s(f.statut) + '</span></td>'
+          + '<td style="text-align:center;">'
+          + _s(f.nbLignes || '—') + '</td>'
+          + '<td style="font-size:11px;">'
+          + _s(String(f.date || '').substring(0,10)) + '</td>'
+          + '<td>'
+          + '<button class="btn btn-text btn-sm" '
+          + 'onclick="iwSupprimerFichier(\'' + _s(f.fileId) + '\')"'
+          + ' title="Supprimer">🗑️</button>'
+          + '</td></tr>';
+      }
+
+      html += '</tbody></table>';
+      container.innerHTML = html;
+    })
+    .withFailureHandler(function() {
+      document.getElementById('iw-fichiers-existants').innerHTML =
+        '<div class="alert alert-danger">Erreur de chargement.</div>';
+    })
+    .getEtatImport(
+      window._SESSION.userId,
+      window._SESSION.token,
+      _codeEntrepriseActif
+    );
+}
+
+// ── Remplir les selects de fichiers ──────────────────────────
+function _iwRemplirSelectFichiers(selectId) {
+  var sel = document.getElementById(selectId);
+  if (!sel) return;
+  sel.innerHTML = '<option value="">— Sélectionner un document —</option>';
+  for (var i = 0; i < _iwFichiersExistants.length; i++) {
+    var f = _iwFichiersExistants[i];
+    sel.innerHTML += '<option value="' + _s(f.fileId) + '">'
+      + _s(f.nom) + ' (' + _s(f.statut) + ')</option>';
+  }
+}
+
+// ── Charger le rapport de mapping (onglet Extraction) ─────────
+function iwChargerRapportMapping() {
+  var fileId = document.getElementById('iw-select-fichier-extract').value;
+  if (!fileId || !window._SESSION) return;
+
+  _iwFileIdActif = fileId;
+  document.getElementById('iw-extraction-resume').classList.remove('hidden');
+  document.getElementById('iw-table-extraction').innerHTML =
+    '<div class="text-muted"><span class="spinner-sm"></span>Chargement…</div>';
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      if (!result || !result.ok) {
+        document.getElementById('iw-table-extraction').innerHTML =
+          '<div class="alert alert-warning">Aucune donnée extraite.</div>';
+        return;
+      }
+
+      // Mettre à jour les KPIs
+      var nbExtraits = result.total || 0;
+      var annees     = [];
+      var confTotal  = 0;
+      var sources    = {};
+
+      document.getElementById('iw-nb-extraits').textContent = nbExtraits;
+
+      var html = '<table class="table-styled"><thead><tr>'
+        + '<th>Indicateur</th><th>Années détectées</th>'
+        + '<th>Confiance</th><th>Source</th></tr></thead><tbody>';
+
+      var tableau = result.tableau || [];
+      for (var i = 0; i < tableau.length; i++) {
+        var item    = tableau[i];
+        var anneesList = Object.keys(item.annees || {}).sort();
+
+        // Collecter infos pour KPIs
+        for (var j = 0; j < anneesList.length; j++) {
+          if (annees.indexOf(anneesList[j]) === -1 &&
+              anneesList[j] !== 'INCONNU') {
+            annees.push(anneesList[j]);
+          }
+          var entree = item.annees[anneesList[j]];
+          confTotal += entree.confiance || 0;
+          sources[entree.source || 'INCONNU'] = true;
+        }
+
+        // Badge confiance
+        var conf    = item.confianceMoyenne || 0;
+        var confCls = conf >= 75 ? '#27AE60' : (conf >= 40 ? '#F57F17' : '#C62828');
+        var confBar = '<div class="confiance-bar" style="width:'
+          + _s(conf) + 'px;max-width:80px;background:' + confCls + ';"></div>'
+          + '<span style="color:' + confCls + ';font-weight:700;">'
+          + _s(conf) + '%</span>';
+
+        // Années avec valeurs
+        var anneesHtml = '';
+        for (var k = 0; k < anneesList.length; k++) {
+          var an     = anneesList[k];
+          var entree2 = item.annees[an];
+          var val    = parseFloat(entree2.valeur || 0);
+          var valFmt = val >= 1000000000
+            ? (Math.round(val/100000000)/10) + ' Md'
+            : val >= 1000000
+              ? (Math.round(val/100000)/10) + ' M'
+              : val.toString();
+          anneesHtml += '<span class="badge badge-neutral" '
+            + 'style="margin-right:4px;">'
+            + _s(an) + ' : ' + _s(valFmt) + '</span>';
+        }
+
+        // Badge source
+        var srcLabel = anneesList.length > 0
+          ? (item.annees[anneesList[0]].source || 'INCONNU') : 'INCONNU';
+        var srcCls = srcLabel === 'GEMINI'  ? 'badge-gemini'
+                   : srcLabel === 'REGEX'   ? 'badge-regex'
+                   : 'badge-mapping';
+
+        html += '<tr>'
+          + '<td><strong>' + _s(item.cleNormalisee) + '</strong></td>'
+          + '<td>' + anneesHtml + '</td>'
+          + '<td>' + confBar + '</td>'
+          + '<td><span class="badge ' + srcCls + '">'
+          + _s(srcLabel) + '</span></td>'
+          + '</tr>';
+      }
+
+      html += '</tbody></table>';
+      document.getElementById('iw-table-extraction').innerHTML = html;
+
+      // Mettre à jour KPIs
+      document.getElementById('iw-nb-annees').textContent = annees.length;
+      var confMoy = nbExtraits > 0
+        ? Math.round(confTotal / nbExtraits) : 0;
+      document.getElementById('iw-confiance-moy').textContent = confMoy + '%';
+      var srcKeys = Object.keys(sources);
+      document.getElementById('iw-source-extract').textContent =
+        srcKeys.length > 0 ? srcKeys[0] : '—';
+    })
+    .withFailureHandler(function() {
+      document.getElementById('iw-table-extraction').innerHTML =
+        '<div class="alert alert-danger">Erreur réseau.</div>';
+    })
+    .getRapportMapping(
+      window._SESSION.userId,
+      window._SESSION.token,
+      _codeEntrepriseActif,
+      fileId
+    );
+}
+
+// ── Lancer les contrôles qualité ──────────────────────────────
+function iwLancerControles() {
+  if (!_iwFileIdActif || !window._SESSION) return;
+
+  document.getElementById('iw-controles-resultat').classList.remove('hidden');
+  document.getElementById('iw-controles-content').innerHTML =
+    '<div class="text-muted"><span class="spinner-sm"></span>'
+    + 'Contrôles en cours…</div>';
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      if (!result || !result.ok) {
+        document.getElementById('iw-controles-content').innerHTML =
+          '<div class="alert alert-danger">'
+          + _s(result ? result.erreur : 'Erreur') + '</div>';
+        return;
+      }
+
+      var r    = result.rapport;
+      var scls = r.scoreQualite >= 80 ? 'badge-success'
+               : r.scoreQualite >= 60 ? 'badge-warning'
+               : 'badge-danger';
+
+      var html = '<div class="flex-between" style="margin-bottom:16px;">'
+        + '<div style="font-size:20px;font-weight:700;">Score qualité</div>'
+        + '<span class="badge ' + scls
+        + '" style="font-size:18px;padding:8px 20px;">'
+        + _s(r.scoreQualite) + '/100</span>'
+        + '</div>';
+
+      // Contrôles
+      html += '<table class="table-styled"><thead><tr>'
+        + '<th>Contrôle</th><th>Résultat</th>'
+        + '<th>Score</th><th>Détail</th>'
+        + '</tr></thead><tbody>';
+
+      var controles = r.controles || [];
+      for (var i = 0; i < controles.length; i++) {
+        var c    = controles[i];
+        var icone = c.ok ? '✅' : (c.poids > 0 ? '⚠️' : 'ℹ️');
+        html += '<tr>'
+          + '<td>' + _s(c.label) + '</td>'
+          + '<td>' + icone + '</td>'
+          + '<td>' + _s(c.score) + '/' + _s(c.poids) + '</td>'
+          + '<td style="font-size:12px;">' + _s(c.message) + '</td>'
+          + '</tr>';
+      }
+      html += '</tbody></table>';
+
+      // Recommandations
+      if (r.recommandations && r.recommandations.length > 0) {
+        html += '<div style="margin-top:16px;">'
+          + '<strong>Recommandations :</strong><ul style="margin-top:8px;">';
+        for (var j = 0; j < r.recommandations.length; j++) {
+          var rec = r.recommandations[j];
+          html += '<li style="font-size:13px;margin-bottom:4px;">'
+            + '<span class="badge '
+            + (rec.priorite === 'HAUTE' ? 'badge-danger' : 'badge-warning')
+            + '" style="margin-right:6px;">' + _s(rec.priorite) + '</span>'
+            + _s(rec.action) + '</li>';
+        }
+        html += '</ul></div>';
+      }
+
+      document.getElementById('iw-controles-content').innerHTML = html;
+    })
+    .withFailureHandler(function() {
+      document.getElementById('iw-controles-content').innerHTML =
+        '<div class="alert alert-danger">Erreur réseau.</div>';
+    })
+    .lancerControlesValidation(
+      window._SESSION.userId,
+      window._SESSION.token,
+      _codeEntrepriseActif,
+      _iwFileIdActif
+    );
+}
+
+// ── Charger les données de validation ─────────────────────────
+function iwChargerDonneesValidation() {
+  var fileId = document.getElementById('iw-select-fichier-valid').value;
+  if (!fileId || !window._SESSION) return;
+
+  _iwFileIdActif = fileId;
+  _iwNbValidees  = 0;
+
+  document.getElementById('iw-validation-table-container').innerHTML =
+    '<div class="text-muted"><span class="spinner-sm"></span>'
+    + 'Chargement des données à valider…</div>';
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      if (!result || !result.ok) {
+        document.getElementById('iw-validation-table-container').innerHTML =
+          '<div class="alert alert-warning">Aucune donnée à valider.</div>';
+        return;
+      }
+
+      _iwDonneesValidation = result.donnees || [];
+
+      if (_iwDonneesValidation.length === 0) {
+        document.getElementById('iw-validation-table-container').innerHTML =
+          '<div class="alert alert-success">'
+          + '✅ Toutes les données ont déjà été validées.</div>';
+        document.getElementById('iw-btn-valider-etape').disabled = false;
+        return;
+      }
+
+      document.getElementById('iw-valid-progress-bar-zone')
+              .classList.remove('hidden');
+      document.getElementById('iw-valid-actions')
+              .classList.remove('hidden');
+
+      _iwRenderTableValidation();
+    })
+    .withFailureHandler(function() {
+      document.getElementById('iw-validation-table-container').innerHTML =
+        '<div class="alert alert-danger">Erreur réseau.</div>';
+    })
+    .getDonneesAValider(
+      window._SESSION.userId,
+      window._SESSION.token,
+      _codeEntrepriseActif
+    );
+}
+
+function _iwRenderTableValidation() {
+  var donnees = _iwDonneesValidation;
+  if (donnees.length === 0) return;
+
+  var html = '<div style="overflow-x:auto;">'
+    + '<table class="table-styled"><thead><tr>'
+    + '<th>Indicateur</th><th>Année</th>'
+    + '<th>Valeur détectée</th><th>Source</th>'
+    + '<th>Confiance</th><th>Valeur validée</th>'
+    + '<th>Action</th>'
+    + '</tr></thead><tbody>';
+
+  for (var i = 0; i < donnees.length; i++) {
+    var d      = donnees[i];
+    var conf   = d.confiance || 0;
+    var confCls= conf >= 75 ? '#27AE60'
+               : conf >= 40 ? '#F57F17' : '#C62828';
+    var val    = parseFloat(d.valeurNormalisee || d.valeurOrigine || 0);
+    var valFmt = val >= 1000000000
+      ? (Math.round(val/100000000)/10) + ' Md XOF'
+      : val >= 1000000
+        ? (Math.round(val/100000)/10) + ' M XOF'
+        : val + ' XOF';
+
+    var srcCls = d.source === 'GEMINI' ? 'badge-gemini'
+               : d.source === 'REGEX'  ? 'badge-regex'
+               : 'badge-mapping';
+
+    html += '<tr id="vrow-' + i + '">'
+      + '<td><strong>' + _s(d.cleNormalisee) + '</strong></td>'
+      + '<td><span class="badge badge-neutral">'
+      + _s(d.annee || '?') + '</span></td>'
+      + '<td style="font-family:monospace;">' + _s(valFmt) + '</td>'
+      + '<td><span class="badge ' + srcCls + '">'
+      + _s(d.source || '?') + '</span></td>'
+      + '<td>'
+      + '<div class="confiance-bar" style="width:'
+      + _s(Math.min(conf, 60)) + 'px;background:' + confCls + ';"></div>'
+      + '<span style="color:' + confCls + ';font-size:12px;font-weight:700;">'
+      + _s(conf) + '%</span></td>'
+      + '<td><input type="number" id="vval-' + i + '" value="' + _s(val) + '"'
+      + ' style="width:140px;padding:5px 8px;border:1px solid #CFD8DC;'
+      + 'border-radius:5px;font-size:12px;"></td>'
+      + '<td style="white-space:nowrap;">'
+      + '<button class="btn btn-primary btn-sm" style="margin-right:4px;"'
+      + ' onclick="iwActionValidation(' + i + ',\'VALIDER\')">✅</button>'
+      + '<button class="btn btn-outline btn-sm" style="margin-right:4px;"'
+      + ' onclick="iwActionValidation(' + i + ',\'MODIFIER\')">✏️</button>'
+      + '<button class="btn btn-text btn-sm"'
+      + ' onclick="iwActionValidation(' + i + ',\'REJETER\')">❌</button>'
+      + '</td></tr>';
+  }
+
+  html += '</tbody></table></div>';
+  document.getElementById('iw-validation-table-container').innerHTML = html;
+  _iwMettreAJourBarreProgression();
+}
+
+// ── Action sur une ligne de validation ────────────────────────
+function iwActionValidation(index, action) {
+  var d      = _iwDonneesValidation[index];
+  var valEl  = document.getElementById('vval-' + index);
+  var valeur = valEl ? valEl.value : d.valeurNormalisee;
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      if (!result || !result.ok) return;
+
+      // Mettre à jour visuellement la ligne
+      var row = document.getElementById('vrow-' + index);
+      if (row) {
+        var bg = action === 'VALIDER' ? '#E8F5E9'
+               : action === 'REJETER' ? '#FFEBEE' : '#FFF8E1';
+        row.style.background  = bg;
+        row.style.opacity     = '0.7';
+        row.querySelectorAll('button').forEach(function(btn) {
+          btn.disabled = true;
+        });
+      }
+
+      _iwNbValidees++;
+      _iwMettreAJourBarreProgression();
+
+      // Vérifier si tout est validé
+      if (_iwNbValidees >= _iwDonneesValidation.length) {
+        document.getElementById('iw-valid-msg').innerHTML =
+          '<div class="alert alert-success">'
+          + '✅ Toutes les données ont été traitées. '
+          + 'Vous pouvez valider l\'étape 4.</div>';
+        document.getElementById('iw-btn-valider-etape').disabled = false;
+      }
+    })
+    .withFailureHandler(function() {})
+    .validerDonneeImport(
+      window._SESSION.userId,
+      window._SESSION.token,
+      _codeEntrepriseActif,
+      d.fileId,
+      d.cleNormalisee,
+      d.annee,
+      action,
+      valeur,
+      ""
+    );
+}
+
+// ── Valider tout en lot ───────────────────────────────────────
+function iwValiderTout() {
+  if (!window._SESSION || !_iwFileIdActif) return;
+  document.getElementById('iw-valid-msg').innerHTML =
+    '<div class="alert alert-info">'
+    + '<span class="spinner-sm"></span>Validation en lot…</div>';
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      if (!result || !result.ok) return;
+      document.getElementById('iw-valid-msg').innerHTML =
+        '<div class="alert alert-success">'
+        + '✅ ' + _s(result.nbValides) + ' validée(s), '
+        + _s(result.nbEchecs) + ' ignorée(s) (confiance insuffisante).</div>';
+      iwChargerDonneesValidation();
+    })
+    .withFailureHandler(function() {
+      document.getElementById('iw-valid-msg').innerHTML =
+        '<div class="alert alert-danger">Erreur réseau.</div>';
+    })
+    .validerToutesLesDonnees(
+      window._SESSION.userId,
+      window._SESSION.token,
+      _codeEntrepriseActif,
+      _iwFileIdActif
+    );
+}
+
+// ── Rejeter faible confiance ──────────────────────────────────
+function iwRejeterFaibleConfiance() {
+  for (var i = 0; i < _iwDonneesValidation.length; i++) {
+    var d = _iwDonneesValidation[i];
+    if ((d.confiance || 0) < CONFIANCE_SEUIL_MIN) {
+      iwActionValidation(i, 'REJETER');
+    }
+  }
+}
+
+function iwReinitialiserValidation() {
+  iwChargerDonneesValidation();
+}
+
+// ── Barre de progression validation ──────────────────────────
+function _iwMettreAJourBarreProgression() {
+  var total = _iwDonneesValidation.length;
+  if (total === 0) return;
+  var pct = Math.round(_iwNbValidees / total * 100);
+  document.getElementById('iw-valid-bar').style.width = pct + '%';
+  document.getElementById('iw-valid-pct').textContent = pct + '%';
+}
+
+// ── Valider l'étape 4 wizard ──────────────────────────────────
+function iwValiderEtape4() {
+  if (!window._SESSION || !_codeEntrepriseActif) return;
+  google.script.run
+    .withSuccessHandler(function(result) {
+      if (!result || !result.ok) {
+        document.getElementById('iw-valid-msg').innerHTML =
+          '<div class="alert alert-danger">'
+          + _s(result ? result.erreur : 'Erreur') + '</div>';
+        return;
+      }
+      document.getElementById('iw-valid-msg').innerHTML =
+        '<div class="alert alert-success">'
+        + '✅ Étape 4 validée ! Passage au calcul.</div>';
+      // Notifier le wizard parent
+      if (typeof _renderWizardStepper === 'function') {
+        _renderWizardStepper(result);
+      }
+    })
+    .withFailureHandler(function() {
+      document.getElementById('iw-valid-msg').innerHTML =
+        '<div class="alert alert-danger">Erreur réseau.</div>';
+    })
+    .validerEtape(
+      window._SESSION.userId,
+      window._SESSION.token,
+      _codeEntrepriseActif,
+      4
+    );
+}
+
+// ── Supprimer un fichier ──────────────────────────────────────
+function iwSupprimerFichier(fileId) {
+  if (!confirm('Supprimer ce fichier et toutes ses données extraites ?'))
+    return;
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      if (result && result.ok) _iwChargerFichiersExistants();
+    })
+    .withFailureHandler(function() {})
+    .supprimerFichierImport(
+      window._SESSION.userId,
+      window._SESSION.token,
+      _codeEntrepriseActif,
+      fileId
+    );
+}
+
+// ── Historique ────────────────────────────────────────────────
+function _iwChargerHistorique() {
+  if (!window._SESSION || !_codeEntrepriseActif) return;
+  document.getElementById('iw-historique-content').innerHTML =
+    '<div class="text-muted"><span class="spinner-sm"></span>'
+    + 'Chargement…</div>';
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      if (!result || !result.ok || result.fichiers.length === 0) {
+        document.getElementById('iw-historique-content').innerHTML =
+          '<div class="text-muted">Aucun historique d\'import.</div>';
+        return;
+      }
+
+      var html = '<table class="table-styled"><thead><tr>'
+        + '<th>Fichier</th><th>Type</th><th>Statut</th>'
+        + '<th>Champs</th><th>Date</th><th>Gemini</th>'
+        + '</tr></thead><tbody>';
+
+      for (var i = 0; i < result.fichiers.length; i++) {
+        var f    = result.fichiers[i];
+        var scls = f.statut === 'VALIDATION' ? 'badge-warning'
+                 : f.statut === 'DONE'       ? 'badge-success'
+                 : f.statut === 'ERREUR'     ? 'badge-danger'
+                 : 'badge-neutral';
+
+        html += '<tr>'
+          + '<td>' + _s(f.nom) + '</td>'
+          + '<td><span class="badge badge-info">'
+          + _s(f.type || '?') + '</span></td>'
+          + '<td><span class="badge ' + scls + '">'
+          + _s(f.statut) + '</span></td>'
+          + '<td style="text-align:center;">' + _s(f.nbLignes || 0) + '</td>'
+          + '<td style="font-size:11px;">'
+          + _s(String(f.date || '').substring(0,10)) + '</td>'
+          + '<td style="text-align:center;">'
+          + (f.geminiUtilise === 'OUI' ? '🤖' : '—') + '</td>'
+          + '</tr>';
+      }
+
+      html += '</tbody></table>';
+      document.getElementById('iw-historique-content').innerHTML = html;
+    })
+    .withFailureHandler(function() {
+      document.getElementById('iw-historique-content').innerHTML =
+        '<div class="alert alert-danger">Erreur réseau.</div>';
+    })
+    .getEtatImport(
+      window._SESSION.userId,
+      window._SESSION.token,
+      _codeEntrepriseActif
+    );
+}
+
+// ── Template ──────────────────────────────────────────────────
+function telechargerTemplateV5() {
+  if (!window._SESSION) return;
+  google.script.run
+    .withSuccessHandler(function(result) {
+      if (result && result.ok && result.url
+          && String(result.url).indexOf('https://') === 0) {
+        window.open(result.url, '_blank');
+      }
+    })
+    .withFailureHandler(function() {})
+    .genererTemplateImport(
+      window._SESSION.userId,
+      window._SESSION.token,
+      'csv'
+    );
+}
+
+function rafraichirEtatImport() {
+  _iwChargerFichiersExistants();
+}
+
+// ── Helper XSS — now defined at top of script as _s() ────────
+// _escIw is an alias to _s() (defined above) for backward compat
+// Old definition removed — single-quote (&#39;) escape now included
+
+// Exposer CONFIANCE_SEUIL_MIN côté client
+var CONFIANCE_SEUIL_MIN = 40;
+</script>

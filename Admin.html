@@ -1,0 +1,1585 @@
+<!-- ============================================================
+     Admin.html — MIA·PEV V5.1 — Sprint 15
+     Panneau administration — 9 menus (ajout : Gestion Templates)
+     Fragment pur — inclus via include('Admin') dans App.html
+     CORRECTIFS S15 :
+       [A1] SUPER_ADMIN ajouté dans select rôle + onglet menus par rôle
+       [A2] 7e étape ajoutée dans filtre entreprises (wizard V5 = 7 étapes)
+       [A3] Menu 9 — Gestion des entreprises modèles (templates TPL-xxx)
+       [F9] _chargerFeuilles utilise categorie+version du serveur
+       Toutes les fonctions .gs appelées existent dans ADMIN.gs
+     ============================================================
+     XSS HARDENING — 2025-03-04 :
+       • _esc() amélioré : null-safe (== null au lieu de !s),
+         échappement des apostrophes (→ &#39;) pour onclick handlers
+       • 31 innerHTML vulnérabilités corrigées :
+         – Données serveur non échappées (r.hmacKey, r.cacheService,
+           r.erreur, r.message, r.url, r.purges, r.total, r.feuillesOk,
+           r.feuillesTotal, row[0], row[4], m.icone, nom, uid, t, etc.)
+         – URL injection dans href (backup) → _esc() + rel="noopener"
+         – Messages d’erreur serveur (r.erreur) systématiquement échappés
+         – Champs numériques serveur échappés par précaution
+     ============================================================ -->
+<div class="large-container" style="padding-top:20px;padding-bottom:40px;">
+
+  <!-- En-tête -->
+  <div class="flex-between mb-16">
+    <div>
+      <h2 style="font-size:20px;font-weight:700;color:#263238;">⚙️ Administration</h2>
+      <div class="text-muted">MIA·PEV V5.1 — Panneau de contrôle</div>
+    </div>
+    <button class="btn btn-outline btn-sm" onclick="rafraichirAdmin()">↻ Rafraîchir</button>
+  </div>
+
+  <!-- ── ONGLETS ─────────────────────────────────────────────── -->
+  <div style="display:flex;gap:0;border-bottom:2px solid #ECEFF1;margin-bottom:24px;flex-wrap:wrap;">
+    <button class="admin-tab active" id="atab-dashboard"    onclick="adminSwitchTab('dashboard')">📊 Dashboard</button>
+    <button class="admin-tab"        id="atab-users"        onclick="adminSwitchTab('users')">👥 Utilisateurs</button>
+    <button class="admin-tab"        id="atab-entreprises"  onclick="adminSwitchTab('entreprises')">🏢 Entreprises</button>
+    <button class="admin-tab"        id="atab-feuilles"     onclick="adminSwitchTab('feuilles')">📋 Feuilles</button>
+    <button class="admin-tab"        id="atab-referentiels" onclick="adminSwitchTab('referentiels')">🌍 Référentiels</button>
+    <button class="admin-tab"        id="atab-securite"     onclick="adminSwitchTab('securite')">🔐 Sécurité</button>
+    <button class="admin-tab"        id="atab-maintenance"  onclick="adminSwitchTab('maintenance')">🛠️ Maintenance</button>
+    <button class="admin-tab"        id="atab-menus"        onclick="adminSwitchTab('menus')"
+            style="border-left:2px solid #ECEFF1;">🗂️ Menus &amp; Accès</button>
+    <button class="admin-tab"        id="atab-templates"    onclick="adminSwitchTab('templates')"
+            style="border-left:2px solid #ECEFF1;">📐 Templates</button>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════
+       MENU 1 — DASHBOARD
+  ═══════════════════════════════════════════════════ -->
+  <div id="apanel-dashboard">
+    <div class="row" style="margin-bottom:20px;">
+      <div class="col-md-3">
+        <div style="background:#E3F2FD;border-radius:10px;padding:16px;text-align:center;">
+          <div style="font-size:28px;font-weight:700;color:#1565C0;" id="kpi-users-actifs">—</div>
+          <div class="text-muted">Users actifs</div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div style="background:#E8F5E9;border-radius:10px;padding:16px;text-align:center;">
+          <div style="font-size:28px;font-weight:700;color:#2E7D32;" id="kpi-entreprises">—</div>
+          <div class="text-muted">Entreprises</div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div style="background:#FFF8E1;border-radius:10px;padding:16px;text-align:center;">
+          <div style="font-size:28px;font-weight:700;color:#F57F17;" id="kpi-connexions24h">—</div>
+          <div class="text-muted">Connexions (24h)</div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div style="background:#FFEBEE;border-radius:10px;padding:16px;text-align:center;">
+          <div style="font-size:28px;font-weight:700;color:#C62828;" id="kpi-alertes403">—</div>
+          <div class="text-muted">Alertes (7j)</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">🔍 Santé système</div>
+      <div id="sante-content"><div class="text-muted">Chargement…</div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">📋 Roadmap opérationnelle</div>
+      <div class="row" style="margin-bottom:16px;">
+        <div class="col-md-3">
+          <div style="text-align:center;padding:12px;background:#E8F5E9;border-radius:8px;">
+            <div style="font-size:24px;font-weight:700;color:#2E7D32;" id="stat-done">—</div>
+            <div class="text-muted">Terminées</div>
+          </div>
+        </div>
+        <div class="col-md-3">
+          <div style="text-align:center;padding:12px;background:#FFF8E1;border-radius:8px;">
+            <div style="font-size:24px;font-weight:700;color:#F57F17;" id="stat-encours">—</div>
+            <div class="text-muted">En cours</div>
+          </div>
+        </div>
+        <div class="col-md-3">
+          <div style="text-align:center;padding:12px;background:#ECEFF1;border-radius:8px;">
+            <div style="font-size:24px;font-weight:700;color:#546E7A;" id="stat-todo">—</div>
+            <div class="text-muted">À faire</div>
+          </div>
+        </div>
+        <div class="col-md-3">
+          <div style="text-align:center;padding:12px;background:#E3F2FD;border-radius:8px;">
+            <div style="font-size:24px;font-weight:700;color:#1565C0;" id="stat-pct">—%</div>
+            <div class="text-muted">Progression</div>
+          </div>
+        </div>
+      </div>
+      <div style="background:#ECEFF1;border-radius:8px;height:10px;overflow:hidden;margin-bottom:16px;">
+        <div id="roadmap-bar" style="width:0%;height:100%;background:#1565C0;border-radius:8px;transition:width 0.5s;"></div>
+      </div>
+      <div id="roadmap-table-container"><div class="text-muted">Chargement…</div></div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════
+       MENU 2 — UTILISATEURS
+  ═══════════════════════════════════════════════════ -->
+  <div id="apanel-users" class="hidden">
+    <div class="flex-between mb-16">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <select id="filtre-role-user" style="padding:7px 10px;border-radius:6px;border:1px solid #CFD8DC;font-size:13px;" onchange="_filtrerUsers()">
+          <option value="">Tous rôles</option>
+          <option value="SUPER_ADMIN">SUPER_ADMIN</option>
+          <option value="ADMIN">ADMIN</option>
+          <option value="ASSISTANT">ASSISTANT</option>
+          <option value="USER">USER</option>
+          <option value="VIEWER">VIEWER</option>
+        </select>
+        <select id="filtre-statut-user" style="padding:7px 10px;border-radius:6px;border:1px solid #CFD8DC;font-size:13px;" onchange="_filtrerUsers()">
+          <option value="">Tous statuts</option>
+          <option value="ACTIF">ACTIF</option>
+          <option value="SUSPENDU">SUSPENDU</option>
+          <option value="INACTIF">INACTIF</option>
+        </select>
+        <input type="text" id="filtre-search-user" placeholder="Rechercher…"
+               style="padding:7px 10px;border-radius:6px;border:1px solid #CFD8DC;font-size:13px;width:160px;"
+               oninput="_filtrerUsers()">
+      </div>
+      <button class="btn btn-primary btn-sm" onclick="ouvrirFormulaireUser()">+ Nouvel utilisateur</button>
+    </div>
+
+    <!-- Formulaire création -->
+    <div id="form-user" class="hidden" style="background:#F5F7FA;border-radius:8px;padding:16px;margin-bottom:16px;">
+      <div class="card-title">Nouvel utilisateur</div>
+      <div class="row">
+        <div class="col-md-4">
+          <div class="form-group">
+            <label>Identifiant *</label>
+            <input type="text" id="u-userid" placeholder="Ex : jean.dupont">
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="form-group">
+            <label>Nom complet *</label>
+            <input type="text" id="u-nom" placeholder="Jean Dupont">
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="form-group">
+            <label>Email</label>
+            <input type="email" id="u-email" placeholder="jean@exemple.com">
+          </div>
+        </div>
+      </div>
+      <div class="row">
+        <div class="col-md-4">
+          <div class="form-group">
+            <label>Rôle</label>
+            <select id="u-role">
+              <option value="VIEWER">VIEWER</option>
+              <option value="USER" selected>USER</option>
+              <option value="ASSISTANT">ASSISTANT</option>
+              <option value="ADMIN">ADMIN</option>
+              <option value="SUPER_ADMIN">SUPER_ADMIN</option>
+            </select>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="form-group">
+            <label>Durée session (min)</label>
+            <input type="number" id="u-session" value="30" min="5" max="480">
+          </div>
+        </div>
+      </div>
+      <div id="form-user-msg"></div>
+      <div class="flex-between mt-16">
+        <button class="btn btn-text btn-sm" onclick="fermerFormulaireUser()">Annuler</button>
+        <button class="btn btn-primary btn-sm" onclick="sauvegarderUser()">Enregistrer</button>
+      </div>
+    </div>
+
+    <!-- Historique connexions user -->
+    <div id="panel-user-detail" class="hidden" style="background:#F5F7FA;border-radius:8px;padding:16px;margin-bottom:16px;">
+      <div class="flex-between mb-16">
+        <div class="card-title" style="margin-bottom:0;border:none;">📜 Historique — <span id="detail-user-id"></span></div>
+        <button class="btn btn-text btn-sm" onclick="fermerDetailUser()">✕</button>
+      </div>
+      <div id="historique-connexions-content"><div class="text-muted">Chargement…</div></div>
+    </div>
+
+    <div id="users-table-container"><div class="text-muted">Chargement…</div></div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════
+       MENU 3 — ENTREPRISES
+  ═══════════════════════════════════════════════════ -->
+  <div id="apanel-entreprises" class="hidden">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
+      <input type="text" id="filtre-ent-user"    placeholder="User…"    style="padding:7px 10px;border-radius:6px;border:1px solid #CFD8DC;font-size:13px;width:140px;" oninput="_filtrerEntreprises()">
+      <input type="text" id="filtre-ent-pays"    placeholder="Pays…"    style="padding:7px 10px;border-radius:6px;border:1px solid #CFD8DC;font-size:13px;width:110px;" oninput="_filtrerEntreprises()">
+      <input type="text" id="filtre-ent-secteur" placeholder="Secteur…" style="padding:7px 10px;border-radius:6px;border:1px solid #CFD8DC;font-size:13px;width:120px;" oninput="_filtrerEntreprises()">
+      <select id="filtre-ent-etape" style="padding:7px 10px;border-radius:6px;border:1px solid #CFD8DC;font-size:13px;" onchange="_filtrerEntreprises()">
+        <option value="">Toutes étapes</option>
+        <option value="1">Ét.1</option><option value="2">Ét.2</option><option value="3">Ét.3</option>
+        <option value="4">Ét.4</option><option value="5">Ét.5</option><option value="6">Ét.6</option>
+        <option value="7">Ét.7</option>
+      </select>
+    </div>
+
+    <div id="panel-transfert" class="hidden" style="background:#FFF8E1;border-radius:8px;padding:16px;margin-bottom:16px;">
+      <div class="card-title">🔄 Transférer entreprise</div>
+      <div class="row">
+        <div class="col-md-4">
+          <div class="form-group">
+            <label>Code</label>
+            <input type="text" id="tr-code" readonly style="background:#F5F7FA;">
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="form-group">
+            <label>Ancien propriétaire</label>
+            <input type="text" id="tr-ancien" readonly style="background:#F5F7FA;">
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="form-group">
+            <label>Nouveau propriétaire *</label>
+            <input type="text" id="tr-nouveau" placeholder="userId cible">
+          </div>
+        </div>
+      </div>
+      <div id="transfert-msg"></div>
+      <div class="flex-between mt-16">
+        <button class="btn btn-text btn-sm" onclick="fermerTransfert()">Annuler</button>
+        <button class="btn btn-warning btn-sm" onclick="confirmerTransfert()">Confirmer</button>
+      </div>
+    </div>
+
+    <div id="entreprises-table-container"><div class="text-muted">Chargement…</div></div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════
+       MENU 4 — FEUILLES
+  ═══════════════════════════════════════════════════ -->
+  <div id="apanel-feuilles" class="hidden">
+    <div class="alert alert-info" style="margin-bottom:16px;">
+      Feuilles V2 masquées par défaut. Le toggle agit immédiatement sur le Google Sheet. Réservé SUPER_ADMIN.
+    </div>
+    <div class="flex-between mb-16">
+      <div style="display:flex;gap:8px;">
+        <select id="filtre-feuille-cat" style="padding:7px 10px;border-radius:6px;border:1px solid #CFD8DC;font-size:13px;" onchange="_filtrerFeuilles()">
+          <option value="">Toutes catégories</option>
+          <option value="MÉTIER">MÉTIER</option>
+          <option value="SYSTÈME">SYSTÈME</option>
+          <option value="MOTEURS">MOTEURS</option>
+          <option value="DOCUMENTATION">DOCUMENTATION</option>
+          <option value="NAVIGATION">NAVIGATION</option>
+          <option value="SUIVI">SUIVI</option>
+        </select>
+        <select id="filtre-feuille-version" style="padding:7px 10px;border-radius:6px;border:1px solid #CFD8DC;font-size:13px;" onchange="_filtrerFeuilles()">
+          <option value="">MVP + V2</option>
+          <option value="MVP">MVP</option>
+          <option value="V2">V2</option>
+        </select>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-outline btn-sm" onclick="injecterFictives('USER_TEST_01','FICT-001')">⚗️ FICT-001</button>
+        <button class="btn btn-text btn-sm"    onclick="resetRoadmap()">↺ Reset roadmap</button>
+      </div>
+    </div>
+    <div id="feuilles-table-container"><div class="text-muted">Chargement…</div></div>
+    <div id="feuilles-msg" style="margin-top:12px;"></div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════
+       MENU 5 — RÉFÉRENTIELS
+  ═══════════════════════════════════════════════════ -->
+  <div id="apanel-referentiels" class="hidden">
+    <div class="row">
+      <div class="col-md-6">
+        <div class="card">
+          <div class="card-title">💱 Taux de change</div>
+          <div class="form-group"><label>XOF → EUR</label><input type="number" id="dev-xof-eur" step="0.0001" placeholder="0.00152"></div>
+          <div class="form-group"><label>XOF → USD</label><input type="number" id="dev-xof-usd" step="0.0001" placeholder="0.00165"></div>
+          <div class="form-group"><label>XOF → XAF</label><input type="number" id="dev-xof-xaf" step="0.01"   placeholder="1.00"></div>
+          <div class="form-group"><label>EUR → USD</label><input type="number" id="dev-eur-usd" step="0.0001" placeholder="1.09"></div>
+          <div id="devises-msg"></div>
+          <button class="btn btn-primary btn-sm mt-8" onclick="sauvegarderDevises()">💾 Mettre à jour</button>
+        </div>
+      </div>
+      <div class="col-md-6">
+        <div class="card">
+          <div class="card-title">📊 Primes risque pays (%)</div>
+          <div class="form-group"><label>Bénin</label>       <input type="number" id="pr-benin"    step="0.01" placeholder="2.5"></div>
+          <div class="form-group"><label>Sénégal</label>     <input type="number" id="pr-senegal"  step="0.01" placeholder="2.8"></div>
+          <div class="form-group"><label>Côte d'Ivoire</label><input type="number" id="pr-cdi"      step="0.01" placeholder="3.0"></div>
+          <div class="form-group"><label>Togo</label>        <input type="number" id="pr-togo"     step="0.01" placeholder="3.5"></div>
+          <div class="form-group"><label>Cameroun</label>    <input type="number" id="pr-cameroun" step="0.01" placeholder="3.2"></div>
+          <div id="primes-msg"></div>
+          <button class="btn btn-primary btn-sm mt-8" onclick="sauvegarderPrimes()">💾 Mettre à jour</button>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">📐 Multiples sectoriels (EV/EBITDA)</div>
+      <div class="row">
+        <div class="col-md-4"><div class="form-group"><label>FinTech</label>       <input type="number" id="mult-fintech"    step="0.1" placeholder="12.0"></div></div>
+        <div class="col-md-4"><div class="form-group"><label>Agro-industrie</label><input type="number" id="mult-agro"       step="0.1" placeholder="8.0"></div></div>
+        <div class="col-md-4"><div class="form-group"><label>Logistique</label>    <input type="number" id="mult-logistique" step="0.1" placeholder="7.5"></div></div>
+        <div class="col-md-4"><div class="form-group"><label>Santé</label>         <input type="number" id="mult-sante"      step="0.1" placeholder="10.0"></div></div>
+        <div class="col-md-4"><div class="form-group"><label>Commerce</label>      <input type="number" id="mult-commerce"   step="0.1" placeholder="6.5"></div></div>
+        <div class="col-md-4"><div class="form-group"><label>BTP</label>           <input type="number" id="mult-btp"        step="0.1" placeholder="5.5"></div></div>
+      </div>
+      <div id="multiples-msg"></div>
+      <button class="btn btn-primary btn-sm mt-8" onclick="sauvegarderMultiples()">💾 Mettre à jour multiples</button>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════
+       MENU 6 — SÉCURITÉ
+  ═══════════════════════════════════════════════════ -->
+  <div id="apanel-securite" class="hidden">
+    <div class="row" style="margin-bottom:16px;">
+      <div class="col-md-6">
+        <div class="card" style="background:#FFEBEE;border:1px solid #EF9A9A;">
+          <div class="card-title" style="color:#C62828;">🚨 Tentatives échouées (7j)</div>
+          <div id="login-fails-content"><div class="text-muted">Chargement…</div></div>
+        </div>
+      </div>
+      <div class="col-md-6">
+        <div class="card" style="background:#FFF8E1;border:1px solid #FFE082;">
+          <div class="card-title" style="color:#E65100;">⚠️ Accès croisés</div>
+          <div id="cross-access-content"><div class="text-muted">Chargement…</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">🔓 Débloquer un compte</div>
+      <div style="display:flex;gap:8px;align-items:flex-end;">
+        <div class="form-group" style="flex:1;margin-bottom:0;">
+          <label>Identifiant</label>
+          <input type="text" id="deblocage-userid" placeholder="userId">
+        </div>
+        <button class="btn btn-warning" onclick="lancerDeblocage()">🔓 Débloquer</button>
+      </div>
+      <div id="deblocage-msg" style="margin-top:8px;"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">📜 Journal des logs</div>
+      <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
+        <select id="filtre-log-gravite" style="padding:7px 10px;border-radius:6px;border:1px solid #CFD8DC;font-size:13px;">
+          <option value="">Toutes gravités</option>
+          <option value="ERROR">ERROR</option>
+          <option value="WARN">WARN</option>
+          <option value="INFO">INFO</option>
+        </select>
+        <select id="filtre-log-source" style="padding:7px 10px;border-radius:6px;border:1px solid #CFD8DC;font-size:13px;">
+          <option value="JOURNAL_GLOBAL">JOURNAL_GLOBAL</option>
+          <option value="LOG_SYSTEM">LOG_SYSTEM</option>
+          <option value="LOG_ADMIN">LOG_ADMIN</option>
+        </select>
+        <button class="btn btn-outline btn-sm" onclick="chargerLogs()">↻ Charger</button>
+      </div>
+      <div id="logs-content"><div class="text-muted">Cliquer sur ↻ Charger.</div></div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════
+       MENU 7 — MAINTENANCE
+  ═══════════════════════════════════════════════════ -->
+  <div id="apanel-maintenance" class="hidden">
+    <div class="row">
+      <div class="col-md-6">
+        <div class="card" style="background:#FFF8E1;border:1px solid #FFE082;">
+          <div class="card-title">🗑️ Purge des logs</div>
+          <div class="text-muted" style="margin-bottom:12px;">Supprime les entrées au-delà de la durée choisie.</div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <select id="purge-jours" style="padding:6px;border-radius:6px;border:1px solid #CFD8DC;">
+              <option value="30">30 jours</option><option value="60">60 jours</option>
+              <option value="90" selected>90 jours</option><option value="180">180 jours</option>
+            </select>
+            <button class="btn btn-warning btn-sm" onclick="lancerPurge()">Purger</button>
+          </div>
+          <div id="purge-msg" style="margin-top:8px;"></div>
+        </div>
+      </div>
+      <div class="col-md-6">
+        <div class="card" style="background:#FFEBEE;border:1px solid #EF9A9A;">
+          <div class="card-title">🔑 Reset mot de passe</div>
+          <div class="text-muted" style="margin-bottom:12px;">Réinitialise au mot de passe temporaire et force changement.</div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input type="text" id="reset-userid" placeholder="Identifiant"
+                   style="flex:1;padding:6px 10px;border-radius:6px;border:1px solid #CFD8DC;">
+            <button class="btn btn-danger btn-sm" onclick="lancerResetMdp()">Reset</button>
+          </div>
+          <div id="reset-msg" style="margin-top:8px;"></div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">⚡ Actions rapides utilisateur</div>
+      <div class="row">
+        <div class="col-md-6">
+          <div class="form-group">
+            <label>Forcer déconnexion</label>
+            <div style="display:flex;gap:8px;">
+              <input type="text" id="force-deco-userid" placeholder="userId">
+              <button class="btn btn-warning btn-sm" onclick="lancerForcerDeconnexion()">Déconnecter</button>
+            </div>
+            <div id="force-deco-msg" style="margin-top:6px;"></div>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="form-group">
+            <label>Modifier durée session (min)</label>
+            <div style="display:flex;gap:8px;">
+              <input type="text" id="session-userid" placeholder="userId" style="flex:1;">
+              <input type="number" id="session-duree" placeholder="30" min="5" max="480"
+                     style="width:70px;padding:10px 8px;border:1.5px solid #CFD8DC;border-radius:7px;">
+              <button class="btn btn-outline btn-sm" onclick="lancerModifSession()">OK</button>
+            </div>
+            <div id="session-msg" style="margin-top:6px;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="row">
+      <div class="col-md-6">
+        <div class="card">
+          <div class="card-title">🩺 HealthCheck</div>
+          <button class="btn btn-outline" onclick="lancerHealthCheck()">▶ Lancer</button>
+          <div id="healthcheck-msg" style="margin-top:12px;"></div>
+        </div>
+      </div>
+      <div class="col-md-6">
+        <div class="card">
+          <div class="card-title">⏱️ Triggers</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-outline btn-sm" onclick="gererTrigger('install')">Installer</button>
+            <button class="btn btn-text btn-sm"    onclick="gererTrigger('uninstall')">Désinstaller</button>
+            <button class="btn btn-outline btn-sm" onclick="gererTrigger('list')">Lister</button>
+          </div>
+          <div id="trigger-msg" style="margin-top:10px;"></div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">💾 Backup configuration</div>
+      <button class="btn btn-outline btn-sm" onclick="lancerBackup()">📦 Exporter → Drive</button>
+      <div id="backup-msg" style="margin-top:10px;"></div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════
+       MENU 8 — GESTION MENUS & ACCÈS PAR RÔLE [NOUVEAU]
+  ═══════════════════════════════════════════════════ -->
+  <div id="apanel-menus" class="hidden">
+
+    <div class="alert alert-info" style="margin-bottom:20px;">
+      <strong>Comment ça fonctionne :</strong> Cochez les menus que vous souhaitez rendre visibles dans la
+      sidebar pour chaque rôle. Les modifications s'appliquent immédiatement à la prochaine connexion des
+      utilisateurs. Le menu Administration est toujours réservé aux rôles ADMIN et SUPER_ADMIN.
+    </div>
+
+    <!-- Onglets par rôle -->
+    <div style="display:flex;gap:0;border-bottom:2px solid #ECEFF1;margin-bottom:20px;">
+      <button class="menu-role-tab active" id="mrt-VIEWER"      onclick="afficherRoleMenus('VIEWER')">👁 VIEWER</button>
+      <button class="menu-role-tab"        id="mrt-USER"        onclick="afficherRoleMenus('USER')">👤 USER</button>
+      <button class="menu-role-tab"        id="mrt-ASSISTANT"   onclick="afficherRoleMenus('ASSISTANT')">🤝 ASSISTANT</button>
+      <button class="menu-role-tab"        id="mrt-ADMIN"       onclick="afficherRoleMenus('ADMIN')">⚙️ ADMIN</button>
+      <button class="menu-role-tab"        id="mrt-SUPER_ADMIN" onclick="afficherRoleMenus('SUPER_ADMIN')">🔑 SUPER_ADMIN</button>
+    </div>
+
+    <!-- Zone de configuration menus -->
+    <div id="menus-config-container">
+      <div class="text-muted">Chargement de la configuration…</div>
+    </div>
+
+    <!-- Surcharge individuelle user -->
+    <div class="card" style="margin-top:24px;border:1px solid #BBDEFB;">
+      <div class="card-title">🎯 Surcharge individuelle par utilisateur</div>
+      <div class="alert alert-info" style="margin-bottom:12px;">
+        Permet de personnaliser les menus d'un utilisateur spécifique, indépendamment de son rôle.
+        Utile pour restreindre un USER particulier ou étendre temporairement un VIEWER.
+      </div>
+      <div class="row">
+        <div class="col-md-4">
+          <div class="form-group">
+            <label>Utilisateur cible</label>
+            <select id="surcharge-userid" onchange="chargerMenusUser()">
+              <option value="">— Sélectionner —</option>
+            </select>
+          </div>
+        </div>
+        <div class="col-md-8">
+          <div id="surcharge-menus-container">
+            <div class="text-muted" style="padding-top:20px;">Sélectionnez un utilisateur.</div>
+          </div>
+        </div>
+      </div>
+      <div id="surcharge-msg"></div>
+      <div class="flex-between mt-16">
+        <div></div>
+        <button class="btn btn-primary btn-sm" onclick="sauvegarderMenusUser()">
+          💾 Sauvegarder la surcharge
+        </button>
+      </div>
+    </div>
+
+    <div id="menus-msg" style="margin-top:12px;"></div>
+
+    <!-- Bouton sauvegarde globale -->
+    <div class="flex-between mt-24">
+      <div style="font-size:12px;color:#78909C;">
+        Les changements par rôle sont appliqués immédiatement dans la feuille PARAMETRES.
+      </div>
+      <button class="btn btn-primary" onclick="sauvegarderTousMenus()">
+        💾 Sauvegarder tous les rôles
+      </button>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════
+       MENU 9 — GESTION DES ENTREPRISES MODÈLES [A3]
+       SUPER_ADMIN uniquement — lecture, activation,
+       désactivation et suppression des templates TPL-xxx
+  ═══════════════════════════════════════════════════ -->
+  <div id="apanel-templates" class="hidden">
+
+    <div class="alert alert-info" style="margin-bottom:20px;">
+      <strong>Entreprises Modèles :</strong> Ces cas d'étude sont partagés en lecture seule avec
+      tous les utilisateurs. Chaque template est stocké sous l'identifiant système
+      <code>SYSTEM_TEMPLATES</code>. Les modifications sont réservées au SUPER_ADMIN.
+    </div>
+
+    <!-- KPIs templates -->
+    <div class="row" style="margin-bottom:16px;">
+      <div class="col-md-3">
+        <div style="background:#E3F2FD;border-radius:10px;padding:14px;text-align:center;">
+          <div style="font-size:26px;font-weight:700;color:#1565C0;" id="kpi-tpl-total">—</div>
+          <div class="text-muted">Templates actifs</div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div style="background:#E8F5E9;border-radius:10px;padding:14px;text-align:center;">
+          <div style="font-size:26px;font-weight:700;color:#2E7D32;" id="kpi-tpl-dupliques">—</div>
+          <div class="text-muted">Duplications totales</div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div style="background:#FFF8E1;border-radius:10px;padding:14px;text-align:center;">
+          <div style="font-size:26px;font-weight:700;color:#F57F17;" id="kpi-tpl-secteurs">—</div>
+          <div class="text-muted">Secteurs couverts</div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div style="background:#ECEFF1;border-radius:10px;padding:14px;text-align:center;">
+          <div style="font-size:26px;font-weight:700;color:#546E7A;" id="kpi-tpl-max">—</div>
+          <div class="text-muted">Max autorisés</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tableau des templates -->
+    <div class="card">
+      <div class="flex-between mb-16">
+        <div class="card-title" style="margin-bottom:0;border:none;">
+          📐 Entreprises Modèles — système
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="_chargerTemplatesAdmin()">
+          ↻ Rafraîchir
+        </button>
+      </div>
+      <div id="templates-table-container">
+        <div class="text-muted">Chargement…</div>
+      </div>
+    </div>
+
+    <!-- Aperçu détaillé d'un template -->
+    <div id="panel-tpl-detail" class="hidden"
+         style="background:#F5F9FF;border:1px solid #BBDEFB;border-radius:10px;
+                padding:20px;margin-top:16px;">
+      <div class="flex-between mb-16">
+        <div class="card-title" style="margin-bottom:0;border:none;">
+          🔍 Détail template — <span id="tpl-detail-code" style="color:#1565C0;"></span>
+        </div>
+        <button class="btn btn-text btn-sm" onclick="fermerDetailTemplate()">✕</button>
+      </div>
+      <div id="tpl-detail-content"></div>
+    </div>
+
+    <!-- Zone message -->
+    <div id="templates-msg" style="margin-top:12px;"></div>
+
+  </div>
+
+</div><!-- end .large-container -->
+
+<!-- ── STYLES ──────────────────────────────────────────────── -->
+<style>
+.admin-tab {
+  padding:10px 18px;font-size:13px;font-weight:600;
+  cursor:pointer;border:none;background:transparent;
+  color:#78909C;border-bottom:3px solid transparent;
+  transition:all 0.2s;white-space:nowrap;
+}
+.admin-tab.active { color:#1565C0;border-bottom-color:#1565C0; }
+.admin-tab:hover:not(.active) { color:#263238; }
+
+.menu-role-tab {
+  padding:8px 16px;font-size:13px;font-weight:600;
+  cursor:pointer;border:none;background:transparent;
+  color:#78909C;border-bottom:3px solid transparent;
+  transition:all 0.2s;
+}
+.menu-role-tab.active { color:#1565C0;border-bottom-color:#1565C0; }
+.menu-role-tab:hover:not(.active) { color:#263238; }
+
+.menu-toggle-card {
+  display:flex;align-items:center;justify-content:space-between;
+  padding:14px 18px;background:#fff;border-radius:8px;
+  border:1.5px solid #ECEFF1;margin-bottom:10px;
+  transition:border-color 0.2s,box-shadow 0.2s;
+}
+.menu-toggle-card:hover { border-color:#BBDEFB;box-shadow:0 2px 8px rgba(21,101,192,0.08); }
+.menu-toggle-card.active-menu { border-color:#1565C0;background:#F5F9FF; }
+
+/* Toggle switch */
+.toggle-switch {
+  position:relative;display:inline-block;width:44px;height:24px;
+}
+.toggle-switch input { opacity:0;width:0;height:0; }
+.toggle-slider {
+  position:absolute;cursor:pointer;inset:0;
+  background:#CFD8DC;border-radius:24px;transition:.3s;
+}
+.toggle-slider:before {
+  position:absolute;content:"";height:18px;width:18px;
+  left:3px;bottom:3px;background:#fff;border-radius:50%;transition:.3s;
+}
+.toggle-switch input:checked + .toggle-slider { background:#1565C0; }
+.toggle-switch input:checked + .toggle-slider:before { transform:translateX(20px); }
+
+.role-badge {
+  display:inline-block;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;
+}
+.role-badge-viewer    { background:#ECEFF1;color:#546E7A; }
+.role-badge-user      { background:#E3F2FD;color:#1565C0; }
+.role-badge-assistant { background:#E8F5E9;color:#2E7D32; }
+.role-badge-admin     { background:#FFF3E0;color:#E65100; }
+</style>
+
+<!-- ── SCRIPT ──────────────────────────────────────────────── -->
+<script>
+// ── État local ────────────────────────────────────────────────
+var _allUsers        = [];
+var _allEntreprises  = [];
+var _allFeuilles     = [];       // [F9] stocke objets avec categorie+version
+var _menusConfig     = {};       // config menus par rôle chargée du serveur
+var _roleMenusActif  = "VIEWER"; // onglet rôle actif dans menu 8
+
+// ── Init ──────────────────────────────────────────────────────
+(function() {
+  _chargerSante();
+  _chargerRoadmap();
+})();
+
+// ── Navigation onglets ───────────────────────────────────────
+function adminSwitchTab(tab) {
+  var tabs = ['dashboard','users','entreprises','feuilles','referentiels','securite','maintenance','menus','templates'];
+  for (var i = 0; i < tabs.length; i++) {
+    document.getElementById('atab-'   + tabs[i]).classList.toggle('active', tabs[i] === tab);
+    document.getElementById('apanel-' + tabs[i]).classList.toggle('hidden', tabs[i] !== tab);
+  }
+  if (tab === 'users')        _chargerUsers();
+  if (tab === 'entreprises')  _chargerEntreprisesAdmin();
+  if (tab === 'feuilles')     _chargerFeuilles();
+  if (tab === 'securite')     _chargerSecurite();
+  if (tab === 'menus')        _chargerMenusConfig();
+  if (tab === 'templates')    _chargerTemplatesAdmin();
+}
+
+function rafraichirAdmin() {
+  var active = document.querySelector('.admin-tab.active');
+  if (active) adminSwitchTab(active.id.replace('atab-', ''));
+  _chargerSante();
+  _chargerRoadmap();
+}
+
+// ── Menu 1 — Dashboard ───────────────────────────────────────
+function _chargerSante() {
+  google.script.run
+    .withSuccessHandler(function(r) {
+      var el = document.getElementById('sante-content');
+      if (!r || !r.ok) { el.innerHTML = '<div class="alert alert-warning">Impossible de récupérer l\'état système.</div>'; return; }
+
+      if (document.getElementById('kpi-connexions24h')) {
+        document.getElementById('kpi-connexions24h').textContent = r.connexions24h || 0;
+        document.getElementById('kpi-alertes403').textContent    = r.alertes403_7j || 0;
+      }
+
+      // [F9] feuilles contient maintenant categorie + version
+      _allFeuilles = r.feuilles || [];
+
+      var ok   = r.feuillesOk === r.feuillesTotal;
+      var html = '<div class="row" style="margin-bottom:12px;">'
+        + '<div class="col-md-4"><div class="alert ' + (ok ? 'alert-success' : 'alert-danger') + '" style="margin-bottom:0;">Feuilles : ' + _esc(r.feuillesOk) + '/' + _esc(r.feuillesTotal) + '</div></div>'
+        + '<div class="col-md-4"><div class="alert ' + (r.hmacKey.indexOf('✅') !== -1 ? 'alert-success' : 'alert-danger') + '" style="margin-bottom:0;">HMAC : ' + _esc(r.hmacKey) + '</div></div>'
+        + '<div class="col-md-4"><div class="alert ' + (r.cacheService.indexOf('✅') !== -1 ? 'alert-success' : 'alert-danger') + '" style="margin-bottom:0;">Cache : ' + _esc(r.cacheService) + '</div></div>'
+        + '</div>';
+      if (!ok) {
+        html += '<table class="table-styled"><thead><tr><th>Feuille manquante</th><th>Catégorie</th></tr></thead><tbody>';
+        for (var i = 0; i < _allFeuilles.length; i++) {
+          if (_allFeuilles[i].statut.indexOf('❌') !== -1) {
+            html += '<tr><td>' + _esc(_allFeuilles[i].feuille) + '</td><td><span class="badge badge-info">' + _esc(_allFeuilles[i].categorie) + '</span></td></tr>';
+          }
+        }
+        html += '</tbody></table>';
+      }
+      el.innerHTML = html;
+    })
+    .withFailureHandler(function() {
+      document.getElementById('sante-content').innerHTML = '<div class="alert alert-danger">Erreur de connexion.</div>';
+    })
+    .getSystemHealth(window._SESSION.userId, window._SESSION.token);
+}
+
+function _chargerRoadmap() {
+  google.script.run
+    .withSuccessHandler(function(r) {
+      if (!r || !r.ok) return;
+      document.getElementById('stat-done').textContent    = r.done;
+      document.getElementById('stat-encours').textContent = r.enCours;
+      document.getElementById('stat-todo').textContent    = r.todo;
+      document.getElementById('stat-pct').textContent     = r.pctGlobal + '%';
+      document.getElementById('roadmap-bar').style.width  = r.pctGlobal + '%';
+      var html = '<table class="table-styled"><thead><tr><th>#</th><th>Feuille</th><th>Catégorie</th><th>Version</th><th>Statut</th><th>%</th></tr></thead><tbody>';
+      var rows = r.roadmap || [];
+      for (var i = 0; i < rows.length; i++) {
+        var row = rows[i];
+        var pct = row[5] || 0;
+        var bc  = row[4] === '✅' ? '#27AE60' : (row[4] === '🔄' ? '#F57F17' : '#CFD8DC');
+        html += '<tr><td>' + _esc(row[0]) + '</td><td><strong>' + _esc(row[1]) + '</strong></td>'
+          + '<td><span class="badge badge-info">' + _esc(row[2]) + '</span></td>'
+          + '<td><span class="badge ' + (row[3] === 'MVP' ? 'badge-success' : 'badge-neutral') + '">' + _esc(row[3]) + '</span></td>'
+          + '<td>' + _esc(row[4] || '🔴') + '</td>'
+          + '<td><div style="background:#ECEFF1;border-radius:4px;height:6px;width:80px;">'
+          + '<div style="width:' + pct + '%;height:100%;background:' + bc + ';border-radius:4px;"></div></div></td></tr>';
+      }
+      html += '</tbody></table>';
+      document.getElementById('roadmap-table-container').innerHTML = html;
+    })
+    .withFailureHandler(function() {})
+    .getRoadmapStats(window._SESSION.userId, window._SESSION.token);
+}
+
+// ── Menu 2 — Utilisateurs ────────────────────────────────────
+function _chargerUsers() {
+  google.script.run
+    .withSuccessHandler(function(r) {
+      if (!r || !r.ok) return;
+      _allUsers = r.users || [];
+      var actifs = 0;
+      for (var i = 0; i < _allUsers.length; i++) { if (_allUsers[i].statut === 'ACTIF') actifs++; }
+      var el = document.getElementById('kpi-users-actifs');
+      if (el) el.textContent = actifs;
+      _filtrerUsers();
+      // Alimenter aussi le select de surcharge individuelle (menu 8)
+      _remplirSelectUsers();
+    })
+    .withFailureHandler(function() {
+      document.getElementById('users-table-container').innerHTML = '<div class="alert alert-danger">Erreur.</div>';
+    })
+    .getAllUsers(window._SESSION.userId, window._SESSION.token);
+}
+
+function _filtrerUsers() {
+  var role    = document.getElementById('filtre-role-user').value;
+  var statut  = document.getElementById('filtre-statut-user').value;
+  var search  = (document.getElementById('filtre-search-user').value || '').toLowerCase();
+  var filtered = _allUsers.filter(function(u) {
+    return (!role   || u.role   === role)
+        && (!statut || u.statut === statut)
+        && (!search || u.userId.toLowerCase().indexOf(search) !== -1 || u.nom.toLowerCase().indexOf(search) !== -1);
+  });
+  var html = '<table class="table-styled"><thead><tr>'
+    + '<th>ID</th><th>Nom</th><th>Email</th><th>Rôle</th><th>Statut</th>'
+    + '<th>Ent.</th><th>Session</th><th>Dernière conn.</th><th>Actions</th>'
+    + '</tr></thead><tbody>';
+  if (filtered.length === 0) {
+    html += '<tr><td colspan="9" style="text-align:center;color:#78909C;">Aucun utilisateur.</td></tr>';
+  } else {
+    for (var i = 0; i < filtered.length; i++) {
+      var u   = filtered[i];
+      var cls = u.statut === 'ACTIF' ? 'badge-success' : 'badge-danger';
+      html += '<tr>'
+        + '<td><strong>' + _esc(u.userId) + '</strong></td>'
+        + '<td>' + _esc(u.nom) + '</td>'
+        + '<td style="font-size:12px;">' + _esc(u.email) + '</td>'
+        + '<td><span class="badge badge-info">' + _esc(u.role) + '</span></td>'
+        + '<td><span class="badge ' + cls + '">' + _esc(u.statut) + '</span></td>'
+        + '<td style="text-align:center;">' + _esc(u.nbEntreprises || 0) + '</td>'
+        + '<td style="text-align:center;">' + _esc(u.sessionDuree || 30) + 'm</td>'
+        + '<td style="font-size:11px;">' + _esc(String(u.derniereConnexion || '—').substring(0, 16)) + '</td>'
+        + '<td>'
+        + '<button class="btn btn-text btn-sm" onclick="voirHistoriqueUser(\'' + _esc(u.userId) + '\')" title="Historique">📜</button>'
+        + '<button class="btn btn-text btn-sm" onclick="forcerDecoUser(\''    + _esc(u.userId) + '\')" title="Déconnecter">⚡</button>'
+        + (u.statut === 'ACTIF'
+            ? '<button class="btn btn-text btn-sm" onclick="changerStatutUser(\'' + _esc(u.userId) + '\',\'SUSPENDU\')" title="Suspendre">⏸</button>'
+            : '<button class="btn btn-text btn-sm" onclick="changerStatutUser(\'' + _esc(u.userId) + '\',\'ACTIF\')"    title="Réactiver">▶</button>')
+        + '</td></tr>';
+    }
+  }
+  html += '</tbody></table>';
+  document.getElementById('users-table-container').innerHTML = html;
+}
+
+function voirHistoriqueUser(targetId) {
+  document.getElementById('panel-user-detail').classList.remove('hidden');
+  document.getElementById('detail-user-id').textContent = targetId;
+  document.getElementById('historique-connexions-content').innerHTML = '<div class="text-muted">Chargement…</div>';
+  google.script.run
+    .withSuccessHandler(function(r) {
+      if (!r || !r.ok || r.connexions.length === 0) {
+        document.getElementById('historique-connexions-content').innerHTML = '<div class="text-muted">Aucune connexion.</div>';
+        return;
+      }
+      var html = '<table class="table-styled"><thead><tr><th>Date</th><th>Action</th><th>Détail</th><th>Gravité</th></tr></thead><tbody>';
+      for (var i = r.connexions.length - 1; i >= 0; i--) {
+        var c = r.connexions[i];
+        var gcls = c.gravite === 'ERROR' ? 'badge-danger' : (c.gravite === 'WARN' ? 'badge-warning' : 'badge-neutral');
+        html += '<tr><td style="font-size:11px;">' + _esc(String(c.date).substring(0,16)) + '</td>'
+          + '<td>' + _esc(c.action) + '</td>'
+          + '<td style="font-size:12px;">' + _esc(c.detail) + '</td>'
+          + '<td><span class="badge ' + gcls + '">' + _esc(c.gravite) + '</span></td></tr>';
+      }
+      html += '</tbody></table>';
+      document.getElementById('historique-connexions-content').innerHTML = html;
+    })
+    .withFailureHandler(function() {
+      document.getElementById('historique-connexions-content').innerHTML = '<div class="alert alert-danger">Erreur réseau.</div>';
+    })
+    .getHistoriqueConnexions(window._SESSION.userId, window._SESSION.token, targetId);
+}
+function fermerDetailUser()     { document.getElementById('panel-user-detail').classList.add('hidden'); }
+function ouvrirFormulaireUser() { document.getElementById('form-user').classList.remove('hidden'); }
+function fermerFormulaireUser() { document.getElementById('form-user').classList.add('hidden'); document.getElementById('form-user-msg').innerHTML = ''; }
+
+function forcerDecoUser(targetId) {
+  if (!confirm('Forcer la déconnexion de ' + targetId + ' ?')) return;
+  google.script.run
+    .withSuccessHandler(function(r) { if (r && r.ok) showAlertGlobal('✅ ' + targetId + ' déconnecté.', 'success'); })
+    .withFailureHandler(function() {})
+    .forcerDeconnexion(window._SESSION.userId, window._SESSION.token, targetId);
+}
+
+function changerStatutUser(targetId, statut) {
+  if (!confirm((statut === 'SUSPENDU' ? 'Suspendre ' : 'Réactiver ') + targetId + ' ?')) return;
+  google.script.run
+    .withSuccessHandler(function(r) { if (r && r.ok) _chargerUsers(); })
+    .withFailureHandler(function() {})
+    .setStatutUser(window._SESSION.userId, window._SESSION.token, targetId, statut);
+}
+
+function sauvegarderUser() {
+  var uid = document.getElementById('u-userid').value.trim();
+  var nom = document.getElementById('u-nom').value.trim();
+  if (!uid || !nom) { document.getElementById('form-user-msg').innerHTML = '<div class="alert alert-danger">Identifiant et nom obligatoires.</div>'; return; }
+  google.script.run
+    .withSuccessHandler(function(r) {
+      if (!r || !r.ok) { document.getElementById('form-user-msg').innerHTML = '<div class="alert alert-danger">' + _esc(r ? r.erreur : 'Erreur') + '</div>'; return; }
+      fermerFormulaireUser(); _chargerUsers();
+    })
+    .withFailureHandler(function() { document.getElementById('form-user-msg').innerHTML = '<div class="alert alert-danger">Erreur réseau.</div>'; })
+    .saveUser(window._SESSION.userId, window._SESSION.token, {
+      userId: uid, nom: nom,
+      email:  document.getElementById('u-email').value.trim(),
+      role:   document.getElementById('u-role').value
+    });
+}
+
+// ── Menu 3 — Entreprises ─────────────────────────────────────
+function _chargerEntreprisesAdmin() {
+  google.script.run
+    .withSuccessHandler(function(r) {
+      if (!r || !r.ok) return;
+      _allEntreprises = r.entreprises || [];
+      var el = document.getElementById('kpi-entreprises');
+      if (el) el.textContent = _allEntreprises.length;
+      _filtrerEntreprises();
+    })
+    .withFailureHandler(function() {})
+    .getAllEntreprisesAdmin(window._SESSION.userId, window._SESSION.token);
+}
+
+function _filtrerEntreprises() {
+  var userF    = (document.getElementById('filtre-ent-user').value    || '').toLowerCase();
+  var paysF    = (document.getElementById('filtre-ent-pays').value    || '').toLowerCase();
+  var secteurF = (document.getElementById('filtre-ent-secteur').value || '').toLowerCase();
+  var etapeF   =  document.getElementById('filtre-ent-etape').value   || '';
+  var filtered = _allEntreprises.filter(function(e) {
+    return (!userF    || e.userId.toLowerCase().indexOf(userF)       !== -1)
+        && (!paysF    || e.pays.toLowerCase().indexOf(paysF)         !== -1)
+        && (!secteurF || e.secteur.toLowerCase().indexOf(secteurF)   !== -1)
+        && (!etapeF   || String(e.etape) === etapeF);
+  });
+  var html = '<table class="table-styled"><thead><tr><th>Code</th><th>Nom</th><th>User</th><th>Secteur</th><th>Pays</th><th>Étape</th><th>Calcul</th><th>Actions</th></tr></thead><tbody>';
+  for (var i = 0; i < filtered.length; i++) {
+    var e = filtered[i];
+    var scls = e.statutCalcul === 'DONE' ? 'badge-success' : (e.statutCalcul === 'ERREUR' ? 'badge-danger' : e.statutCalcul === 'EN_COURS' ? 'badge-warning' : 'badge-neutral');
+    html += '<tr><td style="font-size:12px;">' + _esc(e.code) + '</td>'
+      + '<td><strong>' + _esc(e.nom) + '</strong></td>'
+      + '<td style="font-size:12px;">' + _esc(e.userId) + '</td>'
+      + '<td>' + _esc(e.secteur) + '</td><td>' + _esc(e.pays) + '</td>'
+      + '<td style="text-align:center;"><span class="badge badge-info">Ét.' + _esc(e.etape) + '</span></td>'
+      + '<td><span class="badge ' + scls + '">' + _esc(e.statutCalcul || 'EN_ATTENTE') + '</span></td>'
+      + '<td>'
+      + '<button class="btn btn-text btn-sm" onclick="ouvrirTransfert(\'' + _esc(e.code) + '\',\'' + _esc(e.userId) + '\')" title="Transférer">🔄</button>'
+      + '<button class="btn btn-text btn-sm" onclick="lancerForceRecalcul(\'' + _esc(e.userId) + '\',\'' + _esc(e.code) + '\')" title="Reset calcul">⚙️</button>'
+      + '<button class="btn btn-text btn-sm" onclick="lancerSuppression(\'' + _esc(e.userId) + '\',\'' + _esc(e.code) + '\',\'' + _esc(e.nom) + '\')" title="Supprimer">🗑️</button>'
+      + '</td></tr>';
+  }
+  if (filtered.length === 0) html += '<tr><td colspan="8" style="text-align:center;color:#78909C;">Aucune entreprise.</td></tr>';
+  html += '</tbody></table>';
+  document.getElementById('entreprises-table-container').innerHTML = html;
+}
+
+function ouvrirTransfert(code, userId) {
+  document.getElementById('panel-transfert').classList.remove('hidden');
+  document.getElementById('tr-code').value   = code;
+  document.getElementById('tr-ancien').value = userId;
+  document.getElementById('tr-nouveau').value = '';
+  document.getElementById('transfert-msg').innerHTML = '';
+}
+function fermerTransfert() { document.getElementById('panel-transfert').classList.add('hidden'); }
+function confirmerTransfert() {
+  var code    = document.getElementById('tr-code').value;
+  var ancien  = document.getElementById('tr-ancien').value;
+  var nouveau = document.getElementById('tr-nouveau').value.trim();
+  if (!nouveau) { document.getElementById('transfert-msg').innerHTML = '<div class="alert alert-danger">Saisir le nouveau propriétaire.</div>'; return; }
+  if (!confirm('Transférer ' + code + ' de ' + ancien + ' vers ' + nouveau + ' ?')) return;
+  google.script.run
+    .withSuccessHandler(function(r) {
+      if (!r || !r.ok) { document.getElementById('transfert-msg').innerHTML = '<div class="alert alert-danger">' + _esc(r ? r.erreur : 'Erreur') + '</div>'; return; }
+      document.getElementById('transfert-msg').innerHTML = '<div class="alert alert-success">✅ Transfert effectué.</div>';
+      setTimeout(function() { fermerTransfert(); _chargerEntreprisesAdmin(); }, 1500);
+    })
+    .withFailureHandler(function() { document.getElementById('transfert-msg').innerHTML = '<div class="alert alert-danger">Erreur réseau.</div>'; })
+    .transfererEntreprise(window._SESSION.userId, window._SESSION.token, code, ancien, nouveau);
+}
+function lancerSuppression(uid, code, nom) {
+  if (!confirm('⚠️ SUPPRIMER « ' + nom + ' » (' + code + ') ? Action irréversible.')) return;
+  google.script.run
+    .withSuccessHandler(function(r) { if (r && r.ok) { showAlertGlobal('✅ Entreprise supprimée.', 'success'); _chargerEntreprisesAdmin(); } })
+    .withFailureHandler(function() {})
+    .supprimerEntreprise(window._SESSION.userId, window._SESSION.token, uid, code);
+}
+function lancerForceRecalcul(uid, code) {
+  if (!confirm('Réinitialiser le statut de calcul de ' + code + ' ? L\'utilisateur devra relancer depuis son wizard.')) return;
+  google.script.run
+    .withSuccessHandler(function(r) { showAlertGlobal(r && r.ok ? '✅ ' + _esc(r.message) : '❌ ' + _esc(r ? r.erreur : '?'), r && r.ok ? 'success' : 'danger'); })
+    .withFailureHandler(function() {})
+    .forceRecalcul(window._SESSION.userId, window._SESSION.token, uid, code);
+}
+
+// ── Menu 4 — Feuilles [F9] ───────────────────────────────────
+function _chargerFeuilles() {
+  // [F9] _allFeuilles est déjà peuplé par _chargerSante() avec categorie+version
+  if (_allFeuilles.length > 0) { _filtrerFeuilles(); return; }
+  // Si pas encore chargé, relancer health check
+  google.script.run
+    .withSuccessHandler(function(r) {
+      if (!r || !r.ok) return;
+      _allFeuilles = r.feuilles || [];
+      _filtrerFeuilles();
+    })
+    .withFailureHandler(function() {})
+    .getSystemHealth(window._SESSION.userId, window._SESSION.token);
+}
+
+function _filtrerFeuilles() {
+  var catF = document.getElementById('filtre-feuille-cat').value;
+  var verF = document.getElementById('filtre-feuille-version').value;
+  var html = '<table class="table-styled"><thead><tr><th>Feuille</th><th>Catégorie</th><th>Version</th><th>Statut</th><th>Visibilité</th></tr></thead><tbody>';
+  var count = 0;
+  for (var i = 0; i < _allFeuilles.length; i++) {
+    var f = _allFeuilles[i];
+    // [F9] categorie et version viennent du serveur
+    if (catF && f.categorie !== catF) continue;
+    if (verF && f.version   !== verF) continue;
+    var ok = f.statut.indexOf('✅') !== -1;
+    html += '<tr>'
+      + '<td><strong>' + _esc(f.feuille) + '</strong></td>'
+      + '<td><span class="badge badge-info">' + _esc(f.categorie) + '</span></td>'
+      + '<td><span class="badge ' + (f.version === 'MVP' ? 'badge-success' : 'badge-neutral') + '">' + _esc(f.version) + '</span></td>'
+      + '<td>' + (ok ? '<span class="badge badge-success">✅ OK</span>' : '<span class="badge badge-danger">❌ Manquante</span>') + '</td>'
+      + '<td>'
+      + '<button class="btn btn-outline btn-sm" onclick="toggleFeuille(\'' + _esc(f.feuille) + '\',true)"  style="margin-right:4px;">👁 Afficher</button>'
+      + '<button class="btn btn-text btn-sm"    onclick="toggleFeuille(\'' + _esc(f.feuille) + '\',false)">🙈 Masquer</button>'
+      + '</td></tr>';
+    count++;
+  }
+  if (count === 0) html += '<tr><td colspan="5" style="text-align:center;color:#78909C;">Aucune feuille pour ce filtre.</td></tr>';
+  html += '</tbody></table>';
+  document.getElementById('feuilles-table-container').innerHTML = html;
+}
+
+function toggleFeuille(nom, visible) {
+  google.script.run
+    .withSuccessHandler(function(r) {
+      document.getElementById('feuilles-msg').innerHTML = r && r.ok
+        ? '<div class="alert alert-success">✅ ' + _esc(nom) + (visible ? ' affichée' : ' masquée') + '.</div>'
+        : '<div class="alert alert-danger">' + _esc(r ? r.erreur : 'Erreur') + '</div>';
+    })
+    .withFailureHandler(function() { document.getElementById('feuilles-msg').innerHTML = '<div class="alert alert-danger">Erreur réseau.</div>'; })
+    .toggleVisibiliteFeuille(window._SESSION.userId, window._SESSION.token, nom, visible);
+}
+function injecterFictives(u, p) {
+  if (!confirm('Injecter ' + p + ' pour ' + u + ' ?')) return;
+  document.getElementById('feuilles-msg').innerHTML = '<div class="alert alert-info"><span class="spinner-sm"></span>Injection…</div>';
+  google.script.run
+    .withSuccessHandler(function(r) { document.getElementById('feuilles-msg').innerHTML = r && r.ok ? '<div class="alert alert-success">✅ Données injectées.</div>' : '<div class="alert alert-danger">' + _esc(r ? r.erreur : 'Erreur') + '</div>'; })
+    .withFailureHandler(function() { document.getElementById('feuilles-msg').innerHTML = '<div class="alert alert-danger">Erreur réseau.</div>'; })
+    .importerDonneesFictivesAdmin(window._SESSION.userId, window._SESSION.token, u, p);
+}
+function resetRoadmap() {
+  if (!confirm('Réinitialiser la roadmap ?')) return;
+  google.script.run
+    .withSuccessHandler(function(r) { if (r && r.ok) _chargerRoadmap(); })
+    .withFailureHandler(function() {})
+    .resetRoadmapAdmin(window._SESSION.userId, window._SESSION.token);
+}
+
+// ── Menu 5 — Référentiels ────────────────────────────────────
+function sauvegarderDevises() {
+  var taux = { XOF_EUR: _fv('dev-xof-eur'), XOF_USD: _fv('dev-xof-usd'), XOF_XAF: _fv('dev-xof-xaf'), EUR_USD: _fv('dev-eur-usd') };
+  google.script.run
+    .withSuccessHandler(function(r) { document.getElementById('devises-msg').innerHTML = r && r.ok ? '<div class="alert alert-success">✅ Mis à jour.</div>' : '<div class="alert alert-danger">' + _esc(r ? r.erreur : 'Erreur') + '</div>'; })
+    .withFailureHandler(function() { document.getElementById('devises-msg').innerHTML = '<div class="alert alert-danger">Erreur réseau.</div>'; })
+    .updateDevises(window._SESSION.userId, window._SESSION.token, taux);
+}
+function sauvegarderPrimes() {
+  var primes = { Benin: _fv('pr-benin'), Senegal: _fv('pr-senegal'), CDI: _fv('pr-cdi'), Togo: _fv('pr-togo'), Cameroun: _fv('pr-cameroun') };
+  google.script.run
+    .withSuccessHandler(function(r) { document.getElementById('primes-msg').innerHTML = r && r.ok ? '<div class="alert alert-success">✅ Mis à jour.</div>' : '<div class="alert alert-danger">' + _esc(r ? r.erreur : 'Erreur') + '</div>'; })
+    .withFailureHandler(function() { document.getElementById('primes-msg').innerHTML = '<div class="alert alert-danger">Erreur réseau.</div>'; })
+    .updatePrimesRisque(window._SESSION.userId, window._SESSION.token, primes);
+}
+function sauvegarderMultiples() {
+  var multiples = { FinTech: _fv('mult-fintech'), Agro: _fv('mult-agro'), Logistique: _fv('mult-logistique'), Sante: _fv('mult-sante'), Commerce: _fv('mult-commerce'), BTP: _fv('mult-btp') };
+  google.script.run
+    .withSuccessHandler(function(r) { document.getElementById('multiples-msg').innerHTML = r && r.ok ? '<div class="alert alert-success">✅ Mis à jour.</div>' : '<div class="alert alert-danger">' + _esc(r ? r.erreur : 'Erreur') + '</div>'; })
+    .withFailureHandler(function() { document.getElementById('multiples-msg').innerHTML = '<div class="alert alert-danger">Erreur réseau.</div>'; })
+    .updateMultiplesSectoriels(window._SESSION.userId, window._SESSION.token, multiples);
+}
+
+// ── Menu 6 — Sécurité ────────────────────────────────────────
+function _chargerSecurite() {
+  google.script.run
+    .withSuccessHandler(function(r) {
+      if (!r || !r.ok) return;
+      var htmlF = '<div class="text-muted">Aucune tentative récente.</div>';
+      if (r.loginFails && r.loginFails.length > 0) {
+        htmlF = '<table class="table-styled"><thead><tr><th>Date</th><th>User</th><th>Détail</th></tr></thead><tbody>';
+        for (var i = 0; i < r.loginFails.length; i++) {
+          htmlF += '<tr><td style="font-size:11px;">' + _esc(String(r.loginFails[i][0]).substring(0,16)) + '</td>'
+            + '<td>' + _esc(r.loginFails[i][1]) + '</td><td style="font-size:12px;">' + _esc(r.loginFails[i][5]) + '</td></tr>';
+        }
+        htmlF += '</tbody></table>';
+      }
+      document.getElementById('login-fails-content').innerHTML = htmlF;
+      var htmlC = '<div class="text-muted">Aucun accès croisé.</div>';
+      if (r.crossAccess && r.crossAccess.length > 0) {
+        htmlC = '<table class="table-styled"><thead><tr><th>Date</th><th>User</th><th>Détail</th></tr></thead><tbody>';
+        for (var j = 0; j < r.crossAccess.length; j++) {
+          htmlC += '<tr><td style="font-size:11px;">' + _esc(String(r.crossAccess[j][0]).substring(0,16)) + '</td>'
+            + '<td>' + _esc(r.crossAccess[j][1]) + '</td><td style="font-size:12px;">' + _esc(r.crossAccess[j][5]) + '</td></tr>';
+        }
+        htmlC += '</tbody></table>';
+      }
+      document.getElementById('cross-access-content').innerHTML = htmlC;
+    })
+    .withFailureHandler(function() {})
+    .getSecuriteStats(window._SESSION.userId, window._SESSION.token);
+}
+function chargerLogs() {
+  var gravite = document.getElementById('filtre-log-gravite').value;
+  var source  = document.getElementById('filtre-log-source').value || 'JOURNAL_GLOBAL';
+  document.getElementById('logs-content').innerHTML = '<div class="text-muted"><span class="spinner-sm"></span>Chargement…</div>';
+  google.script.run
+    .withSuccessHandler(function(r) {
+      if (!r || !r.ok || r.lignes.length === 0) { document.getElementById('logs-content').innerHTML = '<div class="text-muted">Aucun log.</div>'; return; }
+      var html = '<div style="font-size:12px;color:#78909C;margin-bottom:8px;">' + _esc(r.total) + ' entrée(s) trouvée(s)</div>';
+      html += '<table class="table-styled"><thead><tr><th>Date</th><th>User</th><th>Action</th><th>Module</th><th>Commentaire</th><th>Gravité</th></tr></thead><tbody>';
+      for (var i = r.lignes.length - 1; i >= 0; i--) {
+        var l = r.lignes[i];
+        var gcls = l[6] === 'ERROR' || l[6] === 'FATAL' ? 'badge-danger' : (l[6] === 'WARN' ? 'badge-warning' : 'badge-neutral');
+        html += '<tr><td style="font-size:11px;">' + _esc(String(l[0]).substring(0,16)) + '</td>'
+          + '<td style="font-size:12px;">' + _esc(l[1]) + '</td>'
+          + '<td>' + _esc(l[3]) + '</td>'
+          + '<td><span class="badge badge-info">' + _esc(l[4]) + '</span></td>'
+          + '<td style="font-size:12px;max-width:200px;overflow:hidden;text-overflow:ellipsis;">' + _esc(l[5]) + '</td>'
+          + '<td><span class="badge ' + gcls + '">' + _esc(l[6]) + '</span></td></tr>';
+      }
+      html += '</tbody></table>';
+      document.getElementById('logs-content').innerHTML = html;
+    })
+    .withFailureHandler(function() { document.getElementById('logs-content').innerHTML = '<div class="alert alert-danger">Erreur réseau.</div>'; })
+    .getLogsAdmin(window._SESSION.userId, window._SESSION.token, source, gravite);
+}
+function lancerDeblocage() {
+  var t = document.getElementById('deblocage-userid').value.trim();
+  if (!t) { document.getElementById('deblocage-msg').innerHTML = '<div class="alert alert-warning">Saisir un identifiant.</div>'; return; }
+  google.script.run
+    .withSuccessHandler(function(r) { document.getElementById('deblocage-msg').innerHTML = r && r.ok ? '<div class="alert alert-success">✅ ' + _esc(t) + ' débloqué.</div>' : '<div class="alert alert-danger">' + _esc(r ? r.erreur : 'Erreur') + '</div>'; })
+    .withFailureHandler(function() { document.getElementById('deblocage-msg').innerHTML = '<div class="alert alert-danger">Erreur réseau.</div>'; })
+    .debloquerCompte(window._SESSION.userId, window._SESSION.token, t);
+}
+
+// ── Menu 7 — Maintenance ─────────────────────────────────────
+function lancerPurge() {
+  var j = parseInt(document.getElementById('purge-jours').value);
+  if (!confirm('Supprimer logs > ' + j + ' jours ?')) return;
+  document.getElementById('purge-msg').innerHTML = '<div class="alert alert-info"><span class="spinner-sm"></span>Purge…</div>';
+  google.script.run
+    .withSuccessHandler(function(r) { document.getElementById('purge-msg').innerHTML = r && r.ok ? '<div class="alert alert-success">✅ ' + _esc(r.purges) + ' entrée(s).</div>' : '<div class="alert alert-danger">' + _esc(r ? r.erreur : 'Erreur') + '</div>'; })
+    .withFailureHandler(function() { document.getElementById('purge-msg').innerHTML = '<div class="alert alert-danger">Erreur réseau.</div>'; })
+    .purgerLogsAnciens(window._SESSION.userId, window._SESSION.token, j);
+}
+function lancerResetMdp() {
+  var t = document.getElementById('reset-userid').value.trim();
+  if (!t) { document.getElementById('reset-msg').innerHTML = '<div class="alert alert-warning">Saisir un identifiant.</div>'; return; }
+  if (!confirm('Réinitialiser MDP de ' + t + ' ?')) return;
+  google.script.run
+    .withSuccessHandler(function(r) {
+      document.getElementById('reset-msg').innerHTML = r && r.ok
+        ? '<div class="alert alert-success">✅ MDP réinitialisé.</div>'
+        : '<div class="alert alert-danger">' + _esc(r ? r.erreur : 'Erreur') + '</div>';
+      if (r && r.ok) document.getElementById('reset-userid').value = '';
+    })
+    .withFailureHandler(function() { document.getElementById('reset-msg').innerHTML = '<div class="alert alert-danger">Erreur réseau.</div>'; })
+    .resetPassword(window._SESSION.userId, window._SESSION.token, t);
+}
+function lancerForcerDeconnexion() {
+  var t = document.getElementById('force-deco-userid').value.trim();
+  if (!t) return;
+  google.script.run
+    .withSuccessHandler(function(r) { document.getElementById('force-deco-msg').innerHTML = r && r.ok ? '<div class="alert alert-success">✅ Déconnecté.</div>' : '<div class="alert alert-danger">' + _esc(r ? r.erreur : 'Erreur') + '</div>'; })
+    .withFailureHandler(function() { document.getElementById('force-deco-msg').innerHTML = '<div class="alert alert-danger">Erreur réseau.</div>'; })
+    .forcerDeconnexion(window._SESSION.userId, window._SESSION.token, t);
+}
+function lancerModifSession() {
+  var t = document.getElementById('session-userid').value.trim();
+  var d = parseInt(document.getElementById('session-duree').value);
+  if (!t || !d) return;
+  google.script.run
+    .withSuccessHandler(function(r) { document.getElementById('session-msg').innerHTML = r && r.ok ? '<div class="alert alert-success">✅ Session : ' + _esc(d) + ' min.</div>' : '<div class="alert alert-danger">' + _esc(r ? r.erreur : 'Erreur') + '</div>'; })
+    .withFailureHandler(function() { document.getElementById('session-msg').innerHTML = '<div class="alert alert-danger">Erreur réseau.</div>'; })
+    .modifierSessionUser(window._SESSION.userId, window._SESSION.token, t, d);
+}
+function lancerHealthCheck() {
+  document.getElementById('healthcheck-msg').innerHTML = '<div class="alert alert-info"><span class="spinner-sm"></span>HealthCheck…</div>';
+  google.script.run
+    .withSuccessHandler(function(r) { document.getElementById('healthcheck-msg').innerHTML = r && r.ok ? '<div class="alert alert-success">✅ ' + _esc(r.feuillesOk) + '/' + _esc(r.feuillesTotal) + ' feuilles OK.</div>' : '<div class="alert alert-danger">❌ Erreur HealthCheck.</div>'; })
+    .withFailureHandler(function() { document.getElementById('healthcheck-msg').innerHTML = '<div class="alert alert-danger">Erreur réseau.</div>'; })
+    .getSystemHealth(window._SESSION.userId, window._SESSION.token);
+}
+function gererTrigger(action) {
+  google.script.run
+    .withSuccessHandler(function(r) { document.getElementById('trigger-msg').innerHTML = r && r.ok ? '<div class="alert alert-success">✅ ' + _esc(r.message) + '</div>' : '<div class="alert alert-danger">' + _esc(r ? r.erreur : 'Erreur') + '</div>'; })
+    .withFailureHandler(function() { document.getElementById('trigger-msg').innerHTML = '<div class="alert alert-danger">Erreur réseau.</div>'; })
+    .gererTriggers(window._SESSION.userId, window._SESSION.token, action);
+}
+function lancerBackup() {
+  document.getElementById('backup-msg').innerHTML = '<div class="alert alert-info"><span class="spinner-sm"></span>Export…</div>';
+  google.script.run
+    .withSuccessHandler(function(r) { document.getElementById('backup-msg').innerHTML = r && r.ok ? '<div class="alert alert-success">✅ <a href="' + _esc(r.url) + '" target="_blank" rel="noopener">Ouvrir sur Drive</a></div>' : '<div class="alert alert-danger">' + _esc(r ? r.erreur : 'Erreur') + '</div>'; })
+    .withFailureHandler(function() { document.getElementById('backup-msg').innerHTML = '<div class="alert alert-danger">Erreur réseau.</div>'; })
+    .exporterBackupConfig(window._SESSION.userId, window._SESSION.token);
+}
+
+// ════════════════════════════════════════════════════════════
+// MENU 8 — GESTION MENUS & ACCÈS [NOUVEAU]
+// ════════════════════════════════════════════════════════════
+
+var _ROLES_AFFICHABLES = ["VIEWER", "USER", "ASSISTANT", "ADMIN", "SUPER_ADMIN"];
+var _LABELS_ROLES = {
+  "VIEWER":      "👁 VIEWER",
+  "USER":        "👤 USER",
+  "ASSISTANT":   "🤝 ASSISTANT",
+  "ADMIN":       "⚙️ ADMIN",
+  "SUPER_ADMIN": "🔑 SUPER_ADMIN"
+};
+
+function _chargerMenusConfig() {
+  document.getElementById('menus-config-container').innerHTML = '<div class="text-muted"><span class="spinner-sm"></span>Chargement…</div>';
+  google.script.run
+    .withSuccessHandler(function(r) {
+      if (!r || !r.ok) {
+        document.getElementById('menus-config-container').innerHTML = '<div class="alert alert-danger">Erreur de chargement.</div>';
+        return;
+      }
+      _menusConfig = r;
+      afficherRoleMenus(_roleMenusActif);
+    })
+    .withFailureHandler(function() {
+      document.getElementById('menus-config-container').innerHTML = '<div class="alert alert-danger">Erreur réseau.</div>';
+    })
+    .getMenusConfig(window._SESSION.userId, window._SESSION.token);
+}
+
+function afficherRoleMenus(role) {
+  _roleMenusActif = role;
+
+  // Mettre à jour onglets
+  for (var i = 0; i < _ROLES_AFFICHABLES.length; i++) {
+    var tab = document.getElementById('mrt-' + _ROLES_AFFICHABLES[i]);
+    if (tab) tab.classList.toggle('active', _ROLES_AFFICHABLES[i] === role);
+  }
+
+  if (!_menusConfig || !_menusConfig.roles) return;
+
+  var roleData   = _menusConfig.roles[role];
+  var tousMenus  = _menusConfig.tousMenus || [];
+
+  if (!roleData) {
+    document.getElementById('menus-config-container').innerHTML = '<div class="text-muted">Données manquantes pour ce rôle.</div>';
+    return;
+  }
+
+  var menusActifs = roleData.menusActifs || [];
+  var menusDispos = roleData.menusDispos || [];
+
+  // Descriptions contextuelles par menu
+  var descriptions = {
+    "wizard":  "Accès au wizard de saisie et lancement du calcul de valorisation.",
+    "results": "Affichage des résultats et graphiques de valorisation.",
+    "lexique": "Consultation du glossaire financier OHADA (lecture seule).",
+    "import":  "Import d'entreprises via CSV / Excel / PDF et mise à jour des données.",
+    "export":  "Génération et téléchargement des rapports PDF.",
+    "admin":   "Panneau d'administration — Réservé ADMIN et SUPER_ADMIN uniquement."
+  };
+
+  var html = '<div style="margin-bottom:16px;">';
+  html += '<div style="font-size:13px;color:#546E7A;margin-bottom:16px;">';
+  html += 'Configuration des menus visibles dans la sidebar pour le rôle <strong>' + _LABELS_ROLES[role] + '</strong>. ';
+  html += 'Niveau d\'accès : ' + _esc(roleData.niveau || 0) + '/5.';
+  html += '</div>';
+
+  // Afficher tous les menus possibles pour ce rôle
+  for (var j = 0; j < tousMenus.length; j++) {
+    var m       = tousMenus[j];
+    var dispos  = menusDispos.filter(function(md) { return md.id === m.id; }).length > 0;
+    var actif   = menusActifs.indexOf(m.id) !== -1;
+    var bloque  = !dispos; // Ce menu n'est pas disponible pour ce rôle
+    var force   = (m.id === 'admin' && (role === 'ADMIN' || role === 'SUPER_ADMIN'));
+
+    html += '<div class="menu-toggle-card ' + (actif && !bloque ? 'active-menu' : '') + '">';
+    html += '<div style="display:flex;align-items:center;gap:12px;">';
+    html += '<span style="font-size:20px;">' + _esc(m.icone) + '</span>';
+    html += '<div>';
+    html += '<div style="font-weight:600;color:#263238;">' + _esc(m.label) + '</div>';
+    html += '<div style="font-size:12px;color:#78909C;">' + (descriptions[m.id] || '') + '</div>';
+    if (bloque) {
+      html += '<div style="font-size:11px;color:#C62828;margin-top:2px;">⛔ Non disponible pour ce rôle</div>';
+    }
+    if (force) {
+      html += '<div style="font-size:11px;color:#2E7D32;margin-top:2px;">🔒 Toujours visible pour ADMIN</div>';
+    }
+    html += '</div></div>';
+
+    // Toggle switch
+    html += '<label class="toggle-switch">';
+    html += '<input type="checkbox" id="menu-toggle-' + role + '-' + m.id + '"'
+      + (actif && !bloque ? ' checked' : '')
+      + (bloque || force ? ' disabled' : '')
+      + ' onchange="onMenuToggle()">';
+    html += '<span class="toggle-slider"></span>';
+    html += '</label>';
+    html += '</div>';
+  }
+
+  html += '</div>';
+  document.getElementById('menus-config-container').innerHTML = html;
+}
+
+function onMenuToggle() {
+  // Mise à jour visuelle du card (border bleue si actif)
+  var tousMenus = _menusConfig && _menusConfig.tousMenus ? _menusConfig.tousMenus : [];
+  for (var i = 0; i < tousMenus.length; i++) {
+    var id      = 'menu-toggle-' + _roleMenusActif + '-' + tousMenus[i].id;
+    var checkbox = document.getElementById(id);
+    if (!checkbox) continue;
+    var card = checkbox.closest ? checkbox.closest('.menu-toggle-card') : null;
+    if (card) card.classList.toggle('active-menu', checkbox.checked);
+  }
+}
+
+function _collecterMenusParRole(role) {
+  var tousMenus = _menusConfig && _menusConfig.tousMenus ? _menusConfig.tousMenus : [];
+  var selectionnes = [];
+  for (var i = 0; i < tousMenus.length; i++) {
+    var id       = 'menu-toggle-' + role + '-' + tousMenus[i].id;
+    var checkbox = document.getElementById(id);
+    if (checkbox && checkbox.checked && !checkbox.disabled) {
+      selectionnes.push(tousMenus[i].id);
+    }
+    // Forcer admin pour les rôles ADMIN
+    if (tousMenus[i].id === 'admin' && (role === 'ADMIN' || role === 'SUPER_ADMIN')) {
+      if (selectionnes.indexOf('admin') === -1) selectionnes.push('admin');
+    }
+  }
+  return selectionnes;
+}
+
+function sauvegarderTousMenus() {
+  var configParRole = {};
+
+  // Sauvegarder le rôle actif en premier (DOM actuel)
+  configParRole[_roleMenusActif] = _collecterMenusParRole(_roleMenusActif);
+
+  // Pour les autres rôles, utiliser la config existante
+  for (var i = 0; i < _ROLES_AFFICHABLES.length; i++) {
+    var r = _ROLES_AFFICHABLES[i];
+    if (r === _roleMenusActif) continue;
+    if (_menusConfig && _menusConfig.roles && _menusConfig.roles[r]) {
+      configParRole[r] = _menusConfig.roles[r].menusActifs || [];
+    }
+  }
+
+  document.getElementById('menus-msg').innerHTML = '<div class="alert alert-info"><span class="spinner-sm"></span>Sauvegarde…</div>';
+
+  google.script.run
+    .withSuccessHandler(function(r) {
+      document.getElementById('menus-msg').innerHTML = r && r.ok
+        ? '<div class="alert alert-success">✅ Configuration menus sauvegardée pour tous les rôles.</div>'
+        : '<div class="alert alert-danger">' + _esc(r ? r.erreur : 'Erreur') + '</div>';
+      if (r && r.ok) _chargerMenusConfig();
+    })
+    .withFailureHandler(function() {
+      document.getElementById('menus-msg').innerHTML = '<div class="alert alert-danger">Erreur réseau.</div>';
+    })
+    .saveMenusConfig(window._SESSION.userId, window._SESSION.token, configParRole);
+}
+
+// ── Surcharge individuelle ────────────────────────────────────
+function _remplirSelectUsers() {
+  var sel = document.getElementById('surcharge-userid');
+  if (!sel) return;
+  sel.innerHTML = '<option value="">— Sélectionner —</option>';
+  for (var i = 0; i < _allUsers.length; i++) {
+    sel.innerHTML += '<option value="' + _esc(_allUsers[i].userId) + '">'
+      + _esc(_allUsers[i].userId) + ' (' + _esc(_allUsers[i].role) + ')</option>';
+  }
+}
+
+function chargerMenusUser() {
+  var uid = document.getElementById('surcharge-userid').value;
+  if (!uid) { document.getElementById('surcharge-menus-container').innerHTML = '<div class="text-muted" style="padding-top:20px;">Sélectionnez un utilisateur.</div>'; return; }
+
+  // Trouver le rôle de cet user
+  var userObj = null;
+  for (var i = 0; i < _allUsers.length; i++) {
+    if (_allUsers[i].userId === uid) { userObj = _allUsers[i]; break; }
+  }
+  if (!userObj || !_menusConfig || !_menusConfig.tousMenus) return;
+
+  var role       = userObj.role;
+  var tousMenus  = _menusConfig.tousMenus;
+  var menusRole  = (_menusConfig.roles && _menusConfig.roles[role])
+                   ? (_menusConfig.roles[role].menusActifs || []) : [];
+
+  var html = '<div style="font-size:12px;color:#546E7A;margin-bottom:12px;">'
+    + 'Menus pour <strong>' + _esc(uid) + '</strong> (rôle : ' + _esc(role) + '). '
+    + 'Case cochée = visible dans sa sidebar.</div>';
+
+  for (var j = 0; j < tousMenus.length; j++) {
+    var m      = tousMenus[j];
+    var dispos = m.roles.indexOf(role) !== -1;
+    var actif  = dispos && menusRole.indexOf(m.id) !== -1;
+    var force  = (m.id === 'admin' && (role === 'ADMIN' || role === 'SUPER_ADMIN'));
+
+    html += '<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #ECEFF1;">';
+    html += '<span style="font-size:16px;">' + _esc(m.icone) + '</span>';
+    html += '<span style="flex:1;font-size:13px;">' + _esc(m.label) + '</span>';
+    html += '<label class="toggle-switch">';
+    html += '<input type="checkbox" id="usermenu-' + _esc(uid) + '-' + m.id + '"'
+      + (actif ? ' checked' : '')
+      + (!dispos || force ? ' disabled' : '') + '>';
+    html += '<span class="toggle-slider"></span></label>';
+    html += '</div>';
+  }
+
+  document.getElementById('surcharge-menus-container').innerHTML = html;
+}
+
+function sauvegarderMenusUser() {
+  var uid = document.getElementById('surcharge-userid').value;
+  if (!uid) { document.getElementById('surcharge-msg').innerHTML = '<div class="alert alert-warning">Sélectionner un utilisateur.</div>'; return; }
+
+  var tousMenus    = _menusConfig && _menusConfig.tousMenus ? _menusConfig.tousMenus : [];
+  var menusChoisis = [];
+
+  for (var i = 0; i < tousMenus.length; i++) {
+    var el = document.getElementById('usermenu-' + uid + '-' + tousMenus[i].id);
+    if (el && el.checked && !el.disabled) menusChoisis.push(tousMenus[i].id);
+  }
+
+  google.script.run
+    .withSuccessHandler(function(r) {
+      document.getElementById('surcharge-msg').innerHTML = r && r.ok
+        ? '<div class="alert alert-success">✅ Surcharge sauvegardée pour ' + _esc(uid) + '.</div>'
+        : '<div class="alert alert-danger">' + _esc(r ? r.erreur : 'Erreur') + '</div>';
+    })
+    .withFailureHandler(function() {
+      document.getElementById('surcharge-msg').innerHTML = '<div class="alert alert-danger">Erreur réseau.</div>';
+    })
+    .saveMenusConfigUser(window._SESSION.userId, window._SESSION.token, uid, menusChoisis);
+}
+
+// ════════════════════════════════════════════════════════════
+// MENU 9 — GESTION TEMPLATES [A3]
+// Chargement, aperçu, désactivation des entreprises modèles
+// Réservé SUPER_ADMIN — appels via getTemplates() de SERVICES.gs
+// ════════════════════════════════════════════════════════════
+
+// État local templates
+var _allTemplates = [];
+
+function _chargerTemplatesAdmin() {
+  if (!window._SESSION) return;
+
+  document.getElementById('templates-table-container').innerHTML =
+    '<div class="text-muted"><span class="spinner-sm"></span>Chargement des templates…</div>';
+
+  google.script.run
+    .withSuccessHandler(function(r) {
+      if (!r || !r.ok) {
+        document.getElementById('templates-table-container').innerHTML =
+          '<div class="alert alert-danger">' + _esc(r ? r.erreur : 'Erreur chargement templates') + '</div>';
+        return;
+      }
+
+      _allTemplates = r.templates || [];
+
+      // KPIs
+      var secteurs = {};
+      for (var i = 0; i < _allTemplates.length; i++) {
+        if (_allTemplates[i].secteur) secteurs[_allTemplates[i].secteur] = true;
+      }
+      var elTotal    = document.getElementById('kpi-tpl-total');
+      var elSecteurs = document.getElementById('kpi-tpl-secteurs');
+      var elMax      = document.getElementById('kpi-tpl-max');
+      var elDup      = document.getElementById('kpi-tpl-dupliques');
+      if (elTotal)    elTotal.textContent    = _allTemplates.length;
+      if (elSecteurs) elSecteurs.textContent = Object.keys(secteurs).length;
+      if (elMax)      elMax.textContent      = '10';  // SYS.MAX_TEMPLATES_SYSTEME
+      if (elDup)      elDup.textContent      = '—';   // non exposé côté admin pour l'instant
+
+      // Tableau
+      if (_allTemplates.length === 0) {
+        document.getElementById('templates-table-container').innerHTML =
+          '<div class="text-muted" style="padding:20px;">Aucun template trouvé sous SYSTEM_TEMPLATES.</div>';
+        return;
+      }
+
+      var difCls = {
+        'Débutant':      'badge-success',
+        'Intermédiaire': 'badge-info',
+        'Avancé':        'badge-warning',
+        'Expert':        'badge-danger'
+      };
+
+      var html = '<table class="table-styled"><thead><tr>'
+        + '<th>Code</th><th>Nom</th><th>Secteur</th><th>Pays</th>'
+        + '<th>Difficulté</th><th>Étape</th><th>Actions</th>'
+        + '</tr></thead><tbody>';
+
+      for (var j = 0; j < _allTemplates.length; j++) {
+        var t    = _allTemplates[j];
+        var dcls = difCls[t.difficulte || ''] || 'badge-neutral';
+        html += '<tr>'
+          + '<td style="font-size:12px;font-family:monospace;">'
+          + _esc(t.code) + '</td>'
+          + '<td><strong>' + _esc(t.icone || '📊') + ' ' + _esc(t.nom) + '</strong></td>'
+          + '<td>' + _esc(t.secteur) + '</td>'
+          + '<td>' + _esc(t.pays) + '</td>'
+          + '<td><span class="badge ' + dcls + '">' + _esc(t.difficulte || '—') + '</span></td>'
+          + '<td style="text-align:center;"><span class="badge badge-info">Ét.' + _esc(String(t.etape || 5)) + '</span></td>'
+          + '<td>'
+          + '<button class="btn btn-text btn-sm" '
+          +   'onclick="voirDetailTemplate(\'' + _esc(t.code) + '\')" '
+          +   'title="Voir détail">🔍</button>'
+          + '</td>'
+          + '</tr>';
+      }
+
+      html += '</tbody></table>';
+      document.getElementById('templates-table-container').innerHTML = html;
+    })
+    .withFailureHandler(function() {
+      document.getElementById('templates-table-container').innerHTML =
+        '<div class="alert alert-danger">Erreur réseau lors du chargement des templates.</div>';
+    })
+    .getTemplates(window._SESSION.userId, window._SESSION.token);
+}
+
+function voirDetailTemplate(code) {
+  var template = null;
+  for (var i = 0; i < _allTemplates.length; i++) {
+    if (_allTemplates[i].code === code) { template = _allTemplates[i]; break; }
+  }
+  if (!template) return;
+
+  document.getElementById('panel-tpl-detail').classList.remove('hidden');
+  document.getElementById('tpl-detail-code').textContent = code;
+
+  var pts = template.pointsCles || [];
+  var ptsHtml = '';
+  for (var p = 0; p < pts.length; p++) {
+    ptsHtml += '<li style="font-size:13px;padding:4px 0;color:#37474F;">'
+      + '▸ ' + _esc(pts[p]) + '</li>';
+  }
+
+  var html = '<div class="row">'
+    + '<div class="col-md-6">'
+    + '<table class="table-styled"><tbody>'
+    + '<tr><td><strong>Nom</strong></td><td>' + _esc(template.icone || '') + ' ' + _esc(template.nom) + '</td></tr>'
+    + '<tr><td><strong>Secteur</strong></td><td>' + _esc(template.secteur) + '</td></tr>'
+    + '<tr><td><strong>Pays</strong></td><td>' + _esc(template.pays) + '</td></tr>'
+    + '<tr><td><strong>Badge</strong></td><td><span class="badge badge-info">' + _esc(template.badge || '—') + '</span></td></tr>'
+    + '<tr><td><strong>Difficulté</strong></td><td>' + _esc(template.difficulte || '—') + '</td></tr>'
+    + '<tr><td><strong>Étape max</strong></td><td>' + _esc(String(template.etape || 5)) + '/7</td></tr>'
+    + '<tr><td><strong>Type</strong></td><td><span class="badge badge-neutral">TEMPLATE · Lecture seule</span></td></tr>'
+    + '</tbody></table>'
+    + '</div>'
+    + '<div class="col-md-6">'
+    + '<div style="background:#F5F7FA;border-radius:8px;padding:14px;">'
+    + '<div style="font-size:12px;font-weight:700;color:#263238;margin-bottom:8px;">Résumé pédagogique</div>'
+    + '<div style="font-size:13px;color:#37474F;line-height:1.6;">' + _esc(template.resume || '—') + '</div>'
+    + '</div>'
+    + (pts.length > 0
+        ? '<div style="margin-top:12px;background:#E3F2FD;border-radius:8px;padding:14px;">'
+          + '<div style="font-size:12px;font-weight:700;color:#1565C0;margin-bottom:8px;">Points clés</div>'
+          + '<ul style="list-style:none;padding:0;margin:0;">' + ptsHtml + '</ul>'
+          + '</div>'
+        : '')
+    + '</div>'
+    + '</div>';
+
+  document.getElementById('tpl-detail-content').innerHTML = html;
+  document.getElementById('panel-tpl-detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function fermerDetailTemplate() {
+  document.getElementById('panel-tpl-detail').classList.add('hidden');
+  document.getElementById('tpl-detail-content').innerHTML = '';
+}
+
+// ── Helpers globaux ──────────────────────────────────────────
+function _esc(s) {
+  if (s == null) return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+function _fv(id) {
+  var el = document.getElementById(id);
+  if (!el || el.value === '') return null;
+  return parseFloat(el.value);
+}
+</script>

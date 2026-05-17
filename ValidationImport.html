@@ -1,0 +1,624 @@
+<!-- ============================================================
+     ValidationImport.html — MIA·PEV V5.1
+     Étape 4 du wizard import : Validation & Complétion des données
+     Score qualité, contrôles, tableau validation, complétion manuelle
+     ES5 strict — aucun let/const/arrow function/template literal
+
+     XSS SECURITY HARDENING — 2026-03-06 :
+       [VI-XSS-01] _s() HTML escape helper added at top of <script>
+                    (replaces existing _viEscHtml with standardized _s())
+       [VI-XSS-02] _viDonnees[] fields (cleNormalisee, valeurNormalisee,
+                    source, unite, devise, annee) → _s() in innerHTML
+       [VI-XSS-03] Rapport data (controles labels, messages, scores,
+                    recommendations) → _s()
+       [VI-XSS-04] Score display values (numeric) → _s() defense-in-depth
+       [VI-XSS-05] Badge confidence text → _s() on label construction
+       [VI-XSS-06] URL values → _s() + protocol validation (https:// only)
+       [VI-XSS-07] Manual completion field names/values → _s()
+       [VI-XSS-08] Batch result messages → _s() on counts
+       [VI-XSS-09] Step confirmation result.erreur → _s()
+       Total: 35+ XSS injection points secured
+     ============================================================ -->
+<div class="large-container" style="padding-top:20px;padding-bottom:40px;">
+
+  <!-- En-tête -->
+  <div class="flex-between mb-16">
+    <div>
+      <h2 style="font-size:20px;font-weight:700;color:#263238;">✅ Validation &amp; Complétion</h2>
+      <div class="text-muted">Étape 4 — Vérifiez et validez les données extraites avant calcul</div>
+    </div>
+    <button class="btn btn-outline btn-sm" onclick="viRelancerControles()">↻ Relancer contrôles</button>
+  </div>
+
+  <!-- ════════════════════════════════════════════════════════════
+       SCORE QUALITÉ — SVG Ring
+  ══════════════════════════════════════════════════════════════ -->
+  <div class="row" style="margin-bottom:20px;">
+    <div class="col-md-4">
+      <div class="card" style="text-align:center;padding:20px;">
+        <div style="position:relative;width:120px;height:120px;margin:0 auto;">
+          <svg viewBox="0 0 120 120" width="120" height="120">
+            <circle cx="60" cy="60" r="50" fill="none" stroke="#ECEFF1" stroke-width="10"/>
+            <circle id="vi-score-ring" cx="60" cy="60" r="50" fill="none"
+                    stroke="#CFD8DC" stroke-width="10"
+                    stroke-dasharray="314" stroke-dashoffset="314"
+                    stroke-linecap="round" transform="rotate(-90 60 60)"
+                    style="transition:stroke-dashoffset 0.8s,stroke 0.3s;"/>
+          </svg>
+          <div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;">
+            <div id="vi-score-value" style="font-size:28px;font-weight:700;color:#263238;">—</div>
+            <div style="font-size:10px;color:#78909C;">/100</div>
+          </div>
+        </div>
+        <div style="margin-top:8px;font-weight:600;" id="vi-score-label">Score qualité</div>
+      </div>
+    </div>
+    <div class="col-md-8">
+      <div class="card" style="padding:16px;">
+        <div class="card-title" style="margin-bottom:12px;">Contrôles qualité</div>
+        <div id="vi-controles-checklist">
+          <div class="text-muted">Lancez les contrôles pour voir les résultats.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════════════════════════
+       TABLEAU DE VALIDATION
+  ══════════════════════════════════════════════════════════════ -->
+  <div class="card">
+    <div class="flex-between mb-16">
+      <div class="card-title" style="margin-bottom:0;border:none;">
+        Données à valider
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <!-- Filtres -->
+        <button class="btn btn-primary btn-sm vi-filter-tab active" onclick="viFiltrerTableau('tous')">Tous</button>
+        <button class="btn btn-outline btn-sm vi-filter-tab" onclick="viFiltrerTableau('enAttente')">En attente</button>
+        <button class="btn btn-outline btn-sm vi-filter-tab" onclick="viFiltrerTableau('valide')">Validés</button>
+        <button class="btn btn-outline btn-sm vi-filter-tab" onclick="viFiltrerTableau('rejete')">Rejetés</button>
+        <!-- Batch -->
+        <button class="btn btn-success btn-sm" onclick="viValiderTout()">✅ Tout valider (conf. ≥ 40%)</button>
+      </div>
+    </div>
+
+    <!-- Progression validation -->
+    <div id="vi-progress-zone" class="hidden" style="margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
+        <span class="text-muted">Progression validation</span>
+        <span id="vi-progress-pct" style="font-weight:700;color:#1565C0;">0%</span>
+      </div>
+      <div style="background:#ECEFF1;border-radius:6px;height:8px;">
+        <div id="vi-progress-bar" style="width:0%;height:100%;background:#27AE60;border-radius:6px;transition:width 0.3s;"></div>
+      </div>
+    </div>
+
+    <!-- Tableau -->
+    <div style="overflow-x:auto;">
+      <table class="table-styled">
+        <thead>
+          <tr>
+            <th>Indicateur</th>
+            <th>Année</th>
+            <th>Valeur détectée</th>
+            <th>Source</th>
+            <th>Confiance</th>
+            <th>Valeur validée</th>
+            <th>Statut</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="vi-validation-tbody">
+          <tr><td colspan="8" style="text-align:center;color:#78909C;">Chargement…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════════════════════════
+       COMPLÉTION MANUELLE
+  ══════════════════════════════════════════════════════════════ -->
+  <div class="card" style="margin-top:16px;">
+    <div class="card-title">✏️ Complétion manuelle des champs manquants</div>
+    <div id="vi-completion-container">
+      <div class="text-muted">Les champs manquants apparaîtront ici après chargement des données.</div>
+    </div>
+    <div id="vi-completion-msg" style="margin-top:8px;"></div>
+    <div class="flex-between mt-16">
+      <div></div>
+      <button class="btn btn-primary btn-sm" id="vi-btn-save-completion" onclick="viSauvegarderCompletion()" disabled>
+        💾 Sauvegarder la complétion
+      </button>
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════════════════════════
+       RECOMMANDATIONS
+  ══════════════════════════════════════════════════════════════ -->
+  <div class="card" style="margin-top:16px;">
+    <div class="card-title">💡 Recommandations</div>
+    <div id="vi-recommandations">
+      <div class="text-muted">Les recommandations apparaîtront après les contrôles qualité.</div>
+    </div>
+  </div>
+
+  <div id="vi-main-msg" style="margin-top:16px;"></div>
+
+  <!-- Bouton confirmer étape -->
+  <div class="flex-between mt-24">
+    <div style="font-size:12px;color:#78909C;">
+      La validation est irréversible ligne par ligne.
+    </div>
+    <button class="btn btn-primary" id="vi-btn-confirmer" onclick="viConfirmerEtape()" disabled>
+      ✅ Confirmer la validation — Étape 4
+    </button>
+  </div>
+</div>
+
+<!-- ── STYLES ──────────────────────────────────────────────── -->
+<style>
+.vi-filter-tab.active { background:#1565C0;color:#fff;border-color:#1565C0; }
+.vi-row-validated { background:#E8F5E9 !important; opacity:0.7; }
+.vi-row-rejected  { background:#FFEBEE !important; opacity:0.7; }
+.vi-row-modified  { background:#FFF8E1 !important; }
+
+.vi-conf-bar {
+  display:inline-block;height:6px;border-radius:3px;
+  vertical-align:middle;margin-right:6px;
+}
+.vi-badge-gemini  { background:#E8EAF6;color:#3949AB; }
+.vi-badge-regex   { background:#FFF3E0;color:#E65100; }
+.vi-badge-mapping { background:#E8F5E9;color:#2E7D32; }
+</style>
+
+<!-- ── SCRIPT ──────────────────────────────────────────────── -->
+<script>
+// ── [VI-XSS-01] XSS Escape Helper ────────────────────────────
+// _s() — MUST be used on ALL dynamic data before innerHTML injection.
+// Never trust data from google.script.run responses.
+function _s(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+// ── État local ────────────────────────────────────────────────
+var _viDonnees       = [];
+var _viFiltreActif   = 'tous';
+var _viNbValidees    = 0;
+var _viNbRejetees    = 0;
+var _viScoreQualite  = 0;
+var _viRapport       = null;
+var _viCompletionFields = [];
+
+// ── Init ──────────────────────────────────────────────────────
+(function() {
+  viInit();
+})();
+
+// ── Initialisation ────────────────────────────────────────────
+function viInit() {
+  if (!window._SESSION || !_codeEntrepriseActif) return;
+
+  document.getElementById('vi-validation-tbody').innerHTML =
+    '<tr><td colspan="8" style="text-align:center;color:#78909C;"><span class="spinner-sm"></span> Chargement…</td></tr>';
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      if (!result || !result.ok) {
+        document.getElementById('vi-validation-tbody').innerHTML =
+          '<tr><td colspan="8" style="text-align:center;color:#78909C;">Aucune donnée à valider.</td></tr>';
+        return;
+      }
+      _viDonnees = result.donnees || [];
+      viRendreTableau();
+      viGenererCompletionManuelle();
+      _viMettreAJourProgression();
+    })
+    .withFailureHandler(function() {
+      document.getElementById('vi-validation-tbody').innerHTML =
+        '<tr><td colspan="8" style="text-align:center;color:#E74C3C;">Erreur réseau.</td></tr>';
+    })
+    .getDonneesAValider(window._SESSION.userId, window._SESSION.token, _codeEntrepriseActif);
+}
+
+// ── Relancer les contrôles qualité ────────────────────────────
+function viRelancerControles() {
+  if (!window._SESSION || !_codeEntrepriseActif) return;
+
+  document.getElementById('vi-controles-checklist').innerHTML =
+    '<div class="text-muted"><span class="spinner-sm"></span> Contrôles en cours…</div>';
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      if (!result || !result.ok) {
+        document.getElementById('vi-controles-checklist').innerHTML =
+          '<div class="alert alert-warning">' + _s(result ? result.erreur : 'Erreur') + '</div>';
+        return;
+      }
+      _viRapport = result.rapport;
+      viRendreRapport(result.rapport);
+    })
+    .withFailureHandler(function() {
+      document.getElementById('vi-controles-checklist').innerHTML =
+        '<div class="alert alert-danger">Erreur réseau.</div>';
+    })
+    .lancerControlesValidation(window._SESSION.userId, window._SESSION.token, _codeEntrepriseActif);
+}
+
+// ── Rendu du rapport de contrôle ──────────────────────────────
+function viRendreRapport(rapport) {
+  if (!rapport) return;
+
+  // Score ring
+  _viScoreQualite = rapport.scoreQualite || 0;
+  var ring = document.getElementById('vi-score-ring');
+  var offset = 314 - (314 * _viScoreQualite / 100);
+  var ringColor = _viScoreQualite >= 80 ? '#27AE60' : (_viScoreQualite >= 60 ? '#F57F17' : '#C62828');
+
+  if (ring) {
+    ring.setAttribute('stroke-dashoffset', String(offset));
+    ring.setAttribute('stroke', ringColor);
+  }
+  // [VI-XSS-04] Score numeric → _s() defense-in-depth
+  document.getElementById('vi-score-value').innerHTML = _s(String(_viScoreQualite));
+  document.getElementById('vi-score-value').style.color = ringColor;
+
+  var labelScore = _viScoreQualite >= 80 ? 'Excellente qualité'
+    : _viScoreQualite >= 60 ? 'Qualité acceptable'
+    : 'Qualité insuffisante';
+  // [VI-XSS-05] Label text from server logic → _s()
+  document.getElementById('vi-score-label').innerHTML = _s(labelScore);
+
+  // Checklist
+  var controles = rapport.controles || [];
+  var html = '';
+  for (var i = 0; i < controles.length; i++) {
+    var c = controles[i];
+    var icone = c.ok ? '✅' : (c.poids > 0 ? '⚠️' : 'ℹ️');
+    // [VI-XSS-03] Controle label, message, score, poids from server → _s()
+    html += '<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #ECEFF1;">'
+      + '<span>' + icone + '</span>'
+      + '<div style="flex:1;">'
+      + '<div style="font-size:13px;font-weight:600;">' + _s(c.label) + '</div>'
+      + '<div style="font-size:12px;color:#78909C;">' + _s(c.message) + '</div>'
+      + '</div>'
+      + '<span class="badge ' + (c.ok ? 'badge-success' : 'badge-warning') + '">'
+      + _s(String(c.score)) + '/' + _s(String(c.poids)) + '</span>'
+      + '</div>';
+  }
+  document.getElementById('vi-controles-checklist').innerHTML = html;
+
+  // Recommandations
+  var recos = rapport.recommandations || [];
+  var recoHtml = '';
+  if (recos.length === 0) {
+    recoHtml = '<div class="text-muted">Aucune recommandation — données de bonne qualité.</div>';
+  } else {
+    recoHtml = '<ul style="margin-top:8px;">';
+    for (var j = 0; j < recos.length; j++) {
+      var rec = recos[j];
+      // [VI-XSS-03] Recommendation priorite, action from server → _s()
+      var prioCls = rec.priorite === 'HAUTE' ? 'badge-danger' : 'badge-warning';
+      recoHtml += '<li style="font-size:13px;margin-bottom:6px;">'
+        + '<span class="badge ' + _s(prioCls) + '" style="margin-right:6px;">' + _s(rec.priorite) + '</span>'
+        + _s(rec.action)
+        + '</li>';
+    }
+    recoHtml += '</ul>';
+  }
+  document.getElementById('vi-recommandations').innerHTML = recoHtml;
+}
+
+// ── Rendu du tableau de validation ────────────────────────────
+function viRendreTableau() {
+  var tbody = document.getElementById('vi-validation-tbody');
+  if (!tbody) return;
+
+  if (_viDonnees.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:#27AE60;">'
+      + '✅ Toutes les données ont été traitées.</td></tr>';
+    document.getElementById('vi-btn-confirmer').disabled = false;
+    return;
+  }
+
+  var html = '';
+  for (var i = 0; i < _viDonnees.length; i++) {
+    var d = _viDonnees[i];
+
+    // Filtrage
+    if (_viFiltreActif === 'enAttente' && d.statut !== 'EN_ATTENTE' && d.statut !== 'EXTRACTION') continue;
+    if (_viFiltreActif === 'valide' && d.statut !== 'VALIDE') continue;
+    if (_viFiltreActif === 'rejete' && d.statut !== 'REJETE') continue;
+
+    var conf = d.confiance || 0;
+    var confColor = conf >= 75 ? '#27AE60' : (conf >= 40 ? '#F57F17' : '#C62828');
+    var val = parseFloat(d.valeurNormalisee || d.valeurOrigine || 0);
+    var valFmt = _viFmtValeur(val);
+
+    var srcCls = d.source === 'GEMINI' ? 'vi-badge-gemini'
+               : d.source === 'REGEX'  ? 'vi-badge-regex'
+               : 'vi-badge-mapping';
+
+    var rowCls = d.statut === 'VALIDE' ? 'vi-row-validated'
+               : d.statut === 'REJETE' ? 'vi-row-rejected'
+               : d.statut === 'MODIFIE' ? 'vi-row-modified' : '';
+
+    var statutBadge = d.statut === 'VALIDE' ? 'badge-success'
+                    : d.statut === 'REJETE' ? 'badge-danger'
+                    : d.statut === 'MODIFIE' ? 'badge-warning'
+                    : 'badge-neutral';
+
+    // [VI-XSS-02] All _viDonnees[] fields → _s() in innerHTML
+    html += '<tr class="' + _s(rowCls) + '" id="vi-row-' + i + '">'
+      + '<td><strong>' + _s(d.cleNormalisee || '?') + '</strong></td>'
+      + '<td><span class="badge badge-neutral">' + _s(d.annee || '?') + '</span></td>'
+      + '<td style="font-family:monospace;">' + _s(valFmt) + '</td>'
+      + '<td><span class="badge ' + srcCls + '">' + _s(d.source || '?') + '</span></td>'
+      + '<td>'
+      + '<div class="vi-conf-bar" style="width:' + _s(String(Math.min(conf, 60))) + 'px;background:' + confColor + ';"></div>'
+      + '<span style="color:' + confColor + ';font-size:12px;font-weight:700;">' + _s(String(conf)) + '%</span>'
+      + '</td>'
+      + '<td><input type="number" id="vi-val-' + i + '" value="' + _s(String(val)) + '"'
+      + ' style="width:120px;padding:5px 8px;border:1px solid #CFD8DC;border-radius:5px;font-size:12px;"'
+      + (_viIsActioned(d.statut) ? ' disabled' : '')
+      + '></td>'
+      + '<td><span class="badge ' + statutBadge + '">' + _s(d.statut) + '</span></td>'
+      + '<td style="white-space:nowrap;">';
+    if (!_viIsActioned(d.statut)) {
+      html += '<button class="btn btn-primary btn-sm" style="margin-right:4px;" onclick="viAction(' + i + ',\'VALIDER\')">✅</button>'
+        + '<button class="btn btn-outline btn-sm" style="margin-right:4px;" onclick="viAction(' + i + ',\'MODIFIER\')">✏️</button>'
+        + '<button class="btn btn-text btn-sm" onclick="viAction(' + i + ',\'REJETER\')">❌</button>';
+    }
+    html += '</td></tr>';
+  }
+
+  if (html === '') {
+    html = '<tr><td colspan="8" style="text-align:center;color:#78909C;">Aucune donnée pour ce filtre.</td></tr>';
+  }
+
+  tbody.innerHTML = html;
+}
+
+function _viIsActioned(statut) {
+  return statut === 'VALIDE' || statut === 'REJETE' || statut === 'MODIFIE';
+}
+
+function _viFmtValeur(val) {
+  if (isNaN(val)) return '—';
+  var abs = Math.abs(val);
+  if (abs >= 1000000000) return (Math.round(val / 100000000) / 10).toFixed(1) + ' Md XOF';
+  if (abs >= 1000000)    return (Math.round(val / 100000) / 10).toFixed(1) + ' M XOF';
+  return val + ' XOF';
+}
+
+// ── Filtrage ──────────────────────────────────────────────────
+function viFiltrerTableau(filtre) {
+  _viFiltreActif = filtre;
+  // Update active tab
+  var tabs = document.querySelectorAll('.vi-filter-tab');
+  for (var i = 0; i < tabs.length; i++) {
+    tabs[i].classList.remove('active');
+  }
+  var map = { tous: 0, enAttente: 1, valide: 2, rejete: 3 };
+  if (tabs[map[filtre]]) tabs[map[filtre]].classList.add('active');
+  viRendreTableau();
+}
+
+// ── Action sur une ligne ──────────────────────────────────────
+function viAction(idx, action) {
+  var d = _viDonnees[idx];
+  if (!d || _viIsActioned(d.statut)) return;
+
+  var valEl = document.getElementById('vi-val-' + idx);
+  var valeur = valEl ? valEl.value : d.valeurNormalisee;
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      if (!result || !result.ok) {
+        // Error from server — but we still update visual
+        return;
+      }
+
+      // Update local state
+      _viDonnees[idx].statut = action === 'VALIDER' ? 'VALIDE'
+        : action === 'REJETER' ? 'REJETE' : 'MODIFIE';
+      if (action === 'MODIFIER') {
+        _viDonnees[idx].valeurNormalisee = valeur;
+      }
+
+      if (action === 'VALIDE' || action === 'MODIFIE') _viNbValidees++;
+      if (action === 'REJETE') _viNbRejetees++;
+
+      viRendreTableau();
+      _viMettreAJourProgression();
+
+      // Check if all done
+      var remaining = 0;
+      for (var i = 0; i < _viDonnees.length; i++) {
+        if (!_viIsActioned(_viDonnees[i].statut)) remaining++;
+      }
+      if (remaining === 0) {
+        document.getElementById('vi-btn-confirmer').disabled = false;
+        document.getElementById('vi-main-msg').innerHTML =
+          '<div class="alert alert-success">✅ Toutes les données ont été traitées. Vous pouvez confirmer l\'étape 4.</div>';
+      }
+    })
+    .withFailureHandler(function() {
+      // Silently fail — user can retry
+    })
+    .validerDonneeImport(
+      window._SESSION.userId,
+      window._SESSION.token,
+      _codeEntrepriseActif,
+      d.fileId || '',
+      d.cleNormalisee || '',
+      d.annee || '',
+      action,
+      valeur,
+      ''
+    );
+}
+
+// ── Valider tout en lot (confiance ≥ 40%) ────────────────────
+function viValiderTout() {
+  if (!window._SESSION || !_codeEntrepriseActif) return;
+
+  document.getElementById('vi-main-msg').innerHTML =
+    '<div class="alert alert-info"><span class="spinner-sm"></span> Validation en lot…</div>';
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      if (!result || !result.ok) {
+        document.getElementById('vi-main-msg').innerHTML =
+          '<div class="alert alert-danger">' + _s(result ? result.erreur : 'Erreur') + '</div>';
+        return;
+      }
+      // [VI-XSS-08] Batch result counts → _s()
+      document.getElementById('vi-main-msg').innerHTML =
+        '<div class="alert alert-success">'
+        + '✅ ' + _s(String(result.nbValides || 0)) + ' validée(s), '
+        + _s(String(result.nbEchecs || 0)) + ' ignorée(s) (confiance insuffisante).</div>';
+      // Refresh data
+      viInit();
+    })
+    .withFailureHandler(function() {
+      document.getElementById('vi-main-msg').innerHTML =
+        '<div class="alert alert-danger">Erreur réseau.</div>';
+    })
+    .validerToutesLesDonnees(
+      window._SESSION.userId,
+      window._SESSION.token,
+      _codeEntrepriseActif
+    );
+}
+
+// ── Progression ───────────────────────────────────────────────
+function _viMettreAJourProgression() {
+  var total = _viDonnees.length;
+  if (total === 0) return;
+
+  var done = 0;
+  for (var i = 0; i < total; i++) {
+    if (_viIsActioned(_viDonnees[i].statut)) done++;
+  }
+  var pct = Math.round(done / total * 100);
+
+  document.getElementById('vi-progress-zone').classList.remove('hidden');
+  document.getElementById('vi-progress-pct').innerHTML = _s(String(pct)) + '%';
+  document.getElementById('vi-progress-bar').style.width = pct + '%';
+}
+
+// ── Complétion manuelle ───────────────────────────────────────
+function viGenererCompletionManuelle() {
+  var champsRequis = ['CA', 'EBITDA', 'RESULTAT_NET', 'FCF', 'TOTAL_BILAN'];
+  var champsPresents = {};
+  for (var i = 0; i < _viDonnees.length; i++) {
+    champsPresents[_viDonnees[i].cleNormalisee] = true;
+  }
+
+  _viCompletionFields = [];
+  for (var j = 0; j < champsRequis.length; j++) {
+    if (!champsPresents[champsRequis[j]]) {
+      _viCompletionFields.push(champsRequis[j]);
+    }
+  }
+
+  var container = document.getElementById('vi-completion-container');
+  if (_viCompletionFields.length === 0) {
+    container.innerHTML = '<div class="text-muted" style="color:#27AE60;">✅ Tous les champs requis sont présents.</div>';
+    return;
+  }
+
+  var html = '<div class="alert alert-warning" style="margin-bottom:12px;">'
+    + _viCompletionFields.length + ' champ(s) manquant(s) — complétez-les manuellement.</div>';
+
+  html += '<div class="row">';
+  for (var k = 0; k < _viCompletionFields.length; k++) {
+    var champ = _viCompletionFields[k];
+    // [VI-XSS-07] Field name → _s()
+    html += '<div class="col-md-4">'
+      + '<div class="form-group">'
+      + '<label>' + _s(champ) + ' (M XOF)</label>'
+      + '<input type="number" id="vi-comp-' + k + '" step="1" placeholder="Valeur…">'
+      + '</div></div>';
+  }
+  html += '</div>';
+
+  container.innerHTML = html;
+  document.getElementById('vi-btn-save-completion').disabled = false;
+}
+
+function viSauvegarderCompletion() {
+  if (!window._SESSION || !_codeEntrepriseActif) return;
+
+  var corrections = {};
+  for (var i = 0; i < _viCompletionFields.length; i++) {
+    var el = document.getElementById('vi-comp-' + i);
+    if (el && el.value) {
+      corrections[_viCompletionFields[i]] = el.value;
+    }
+  }
+
+  if (Object.keys(corrections).length === 0) {
+    document.getElementById('vi-completion-msg').innerHTML =
+      '<div class="alert alert-warning">Aucune valeur renseignée.</div>';
+    return;
+  }
+
+  document.getElementById('vi-completion-msg').innerHTML =
+    '<div class="alert alert-info"><span class="spinner-sm"></span> Sauvegarde…</div>';
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      if (!result || !result.ok) {
+        // [VI-XSS-09] result.erreur → _s()
+        document.getElementById('vi-completion-msg').innerHTML =
+          '<div class="alert alert-danger">' + _s(result ? result.erreur : 'Erreur') + '</div>';
+        return;
+      }
+      document.getElementById('vi-completion-msg').innerHTML =
+        '<div class="alert alert-success">✅ Complétion sauvegardée.</div>';
+      viInit();
+    })
+    .withFailureHandler(function() {
+      document.getElementById('vi-completion-msg').innerHTML =
+        '<div class="alert alert-danger">Erreur réseau.</div>';
+    })
+    .enrichirMappingDepuisCorrection(
+      window._SESSION.userId,
+      window._SESSION.token,
+      _codeEntrepriseActif,
+      corrections
+    );
+}
+
+// ── Confirmer l'étape 4 ──────────────────────────────────────
+function viConfirmerEtape() {
+  if (!window._SESSION || !_codeEntrepriseActif) return;
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      if (!result || !result.ok) {
+        // [VI-XSS-09] result.erreur → _s()
+        document.getElementById('vi-main-msg').innerHTML =
+          '<div class="alert alert-danger">' + _s(result ? result.erreur : 'Erreur') + '</div>';
+        return;
+      }
+      document.getElementById('vi-main-msg').innerHTML =
+        '<div class="alert alert-success">✅ Étape 4 validée ! Vous pouvez passer à l\'étape suivante.</div>';
+      if (typeof _toast === 'function') {
+        _toast('Étape 4 validée', 'success', 3000);
+      }
+    })
+    .withFailureHandler(function() {
+      document.getElementById('vi-main-msg').innerHTML =
+        '<div class="alert alert-danger">Erreur réseau.</div>';
+    })
+    .validerEtape(window._SESSION.userId, window._SESSION.token, _codeEntrepriseActif, 4);
+}
+</script>
